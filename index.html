@@ -14,9 +14,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <script>
-    tailwind.config = {
-      theme: { extend: { fontFamily: { sans: ['Sarabun', 'sans-serif'] } } }
-    };
+    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Sarabun', 'sans-serif'] } } } };
   </script>
 
   <style>
@@ -24,17 +22,29 @@
     .card { background:#fff; border:1px solid #e2e8f0; border-radius:1rem; box-shadow:0 1px 2px rgba(15,23,42,.04); }
     .chip { transition: all .15s; }
     .chip.active { background:#065f46; color:#fff; border-color:#065f46; }
+    .chip.active i { color:#fff !important; }
     .skeleton { background: linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 37%,#f1f5f9 63%); background-size:400% 100%; animation: sk 1.4s ease infinite; border-radius:.375rem; }
     @keyframes sk { 0%{background-position:100% 50%} 100%{background-position:0 50%} }
     .fade-in { animation: fi .25s ease; }
     @keyframes fi { from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:none} }
+    .row-new { animation: hl 2.5s ease; }
+    @keyframes hl { 0%{background:#d1fae5} 100%{background:transparent} }
     #map { z-index: 0; }
     .leaflet-popup-content { font-family:'Sarabun',sans-serif; font-size:12px; margin:10px 12px; }
+    details > summary { list-style:none; cursor:pointer; }
+    details > summary::-webkit-details-marker { display:none; }
+    details[open] .chev { transform:rotate(180deg); }
+    .ref-table th, .ref-table td { padding:.35rem .5rem; border-bottom:1px solid #f1f5f9; }
     @media print {
-      header .no-print, .no-print { display:none !important; }
+      .no-print { display:none !important; }
       header { position:static !important; }
       body { background:#fff; }
       .card { box-shadow:none; break-inside:avoid; }
+      /* พิมพ์ใบคำแนะนำรายแปลง */
+      body.print-modal > *:not(#imageModal) { display:none !important; }
+      body.print-modal #imageModal { position:static !important; display:block !important; background:#fff !important; padding:0 !important; backdrop-filter:none !important; }
+      body.print-modal #imageModal > div { max-height:none !important; box-shadow:none !important; max-width:none !important; }
+      body.print-modal #imageModal .overflow-y-auto { overflow:visible !important; }
     }
   </style>
 </head>
@@ -55,7 +65,7 @@
             </span>
           </div>
           <h1 class="text-base sm:text-xl font-bold tracking-tight truncate">ศูนย์ศึกษาและพัฒนาชุมชนลำปาง (CDL Lampang)</h1>
-          <p class="text-[11px] sm:text-xs text-emerald-100/80 truncate">ระบบวิเคราะห์ความเหมาะสมของดิน (pH, N, P, K) ต่อพืช และแนวทางแก้ไขรายแปลง</p>
+          <p class="text-[11px] sm:text-xs text-emerald-100/80 truncate">ระบบวิเคราะห์ความเหมาะสมของดิน (pH, N, P, K) ต่อพืช พร้อมแนวทางแก้ไขรายแปลงและระดับชุมชน</p>
         </div>
       </div>
 
@@ -67,6 +77,10 @@
         <button onclick="window.print()" title="พิมพ์ / บันทึกเป็น PDF"
            class="px-3 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-xs sm:text-sm font-medium transition border border-white/20">
           <i class="fa-solid fa-print"></i>
+        </button>
+        <button onclick="resetCacheAndReload()" title="ล้างข้อมูลที่จำไว้ แล้วโหลดจากชีตใหม่ทั้งหมด (ใช้เมื่อมีการลบแถวในชีต)"
+           class="px-3 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-xs sm:text-sm font-medium transition border border-white/20">
+          <i class="fa-solid fa-broom"></i>
         </button>
         <button id="btn-refresh" onclick="loadSheetData(true)"
            class="px-3 py-2 bg-emerald-500 hover:bg-emerald-400 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 shadow-md active:scale-95">
@@ -81,6 +95,9 @@
     <div class="flex items-center gap-2">
       <i class="fa-solid fa-database text-emerald-600"></i>
       <span>แหล่งข้อมูล: <b class="text-slate-700 font-semibold">ข้อมูลเก็บตัวอย่างดินภาคสนาม (Google Sheets)</b></span>
+      <span class="hidden md:inline-flex items-center gap-1 text-slate-400" title="ระบบจะไม่แสดงข้อมูลชุดเก่าที่ Google ส่งมาจากแคช ข้อมูลจึงไม่ย้อนกลับไปมา">
+        <i class="fa-solid fa-shield-halved text-emerald-600"></i> กันข้อมูลย้อนกลับ
+      </span>
     </div>
     <div class="flex items-center gap-3">
       <span class="hidden sm:inline-flex items-center gap-1 text-emerald-700"><i class="fa-solid fa-arrows-rotate"></i> อัปเดตอัตโนมัติใน <b id="countdown">30</b> วิ</span>
@@ -91,7 +108,7 @@
   <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full space-y-6">
 
     <!-- ===== KPI ===== -->
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
       <div class="card p-4">
         <div class="flex items-center justify-between">
           <p class="text-xs font-semibold text-slate-500">จำนวนแปลงที่สำรวจ</p>
@@ -106,28 +123,40 @@
           <p class="text-xs font-semibold text-slate-500">ค่า pH เฉลี่ย</p>
           <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center font-bold text-xs">pH</span>
         </div>
-        <h3 id="stat-ph" class="text-3xl font-extrabold mt-1">--</h3>
-        <!-- pH scale gauge -->
-        <div class="mt-2 relative h-2 rounded-full" style="background:linear-gradient(90deg,#f59e0b 0%,#f59e0b 33%,#10b981 33%,#10b981 58%,#6366f1 58%,#6366f1 100%)">
+        <h3 class="text-3xl font-extrabold mt-1"><span id="stat-ph">--</span> <span id="stat-ph-class" class="text-xs font-semibold text-slate-500"></span></h3>
+        <div class="mt-2 relative h-2 rounded-full" style="background:linear-gradient(90deg,#d97706 0%,#d97706 30%,#059669 30%,#059669 60%,#6366f1 60%,#6366f1 100%)">
           <div id="ph-marker" class="absolute -top-1 w-1 h-4 bg-slate-900 rounded-full ring-2 ring-white" style="left:0%; display:none"></div>
         </div>
-        <div class="flex justify-between text-[10px] text-slate-400 mt-1"><span>4 กรด</span><span>5.5–6.8</span><span>ด่าง 9</span></div>
+        <div class="flex justify-between text-[10px] text-slate-400 mt-1"><span>4 กรด</span><span>5.5–7.0</span><span>ด่าง 9</span></div>
       </div>
 
       <div class="card p-4">
         <div class="flex items-center justify-between">
-          <p class="text-xs font-semibold text-slate-500">ดินเหมาะสมกับพืช</p>
+          <p class="text-xs font-semibold text-slate-500">สถานะดินต่อพืช</p>
           <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center"><i class="fa-solid fa-circle-check"></i></span>
         </div>
-        <h3 class="text-3xl font-extrabold mt-1"><span id="stat-good">--</span><span class="text-base text-slate-400 font-semibold"> แปลง</span></h3>
+        <h3 class="text-3xl font-extrabold mt-1"><span id="stat-good">--</span><span class="text-base text-slate-400 font-semibold"> เหมาะสม</span></h3>
         <div class="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden flex gap-[2px]">
-          <div id="bar-good" class="h-full bg-emerald-500 rounded-full" style="width:0%"></div>
-          <div id="bar-warn" class="h-full bg-amber-500 rounded-full" style="width:0%"></div>
+          <div id="bar-good" class="h-full bg-emerald-600" style="width:0%"></div>
+          <div id="bar-warn" class="h-full bg-amber-600" style="width:0%"></div>
+          <div id="bar-bad" class="h-full bg-rose-600" style="width:0%"></div>
         </div>
-        <p class="text-[11px] text-slate-500 mt-1"><i class="fa-solid fa-triangle-exclamation text-amber-600"></i> ควรปรับปรุง <b id="stat-warn" class="text-slate-700">--</b> แปลง</p>
+        <p class="text-[11px] text-slate-500 mt-1">
+          <i class="fa-solid fa-triangle-exclamation text-amber-600"></i> ปรับปรุง <b id="stat-warn" class="text-slate-700">--</b>
+          · <i class="fa-solid fa-circle-exclamation text-rose-600"></i> เร่งแก้ <b id="stat-bad" class="text-slate-700">--</b>
+        </p>
       </div>
 
       <div class="card p-4">
+        <div class="flex items-center justify-between">
+          <p class="text-xs font-semibold text-slate-500">คะแนนสุขภาพดินเฉลี่ย</p>
+          <span class="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center"><i class="fa-solid fa-heart-pulse"></i></span>
+        </div>
+        <h3 class="text-3xl font-extrabold mt-1"><span id="stat-score">--</span><span class="text-base text-slate-400 font-semibold">/100</span></h3>
+        <p id="stat-score-sub" class="text-[11px] text-slate-500 mt-0.5">ประเมินจาก pH และ N-P-K เทียบความต้องการของพืช</p>
+      </div>
+
+      <div class="card p-4 col-span-2 md:col-span-1">
         <div class="flex items-center justify-between">
           <p class="text-xs font-semibold text-slate-500">พืชหลักในพื้นที่</p>
           <span class="w-8 h-8 rounded-lg bg-lime-50 text-lime-700 flex items-center justify-center"><i class="fa-solid fa-seedling"></i></span>
@@ -137,18 +166,29 @@
       </div>
     </section>
 
+    <!-- ===== Insights ===== -->
+    <section class="card p-5">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <h4 class="font-bold flex items-center gap-2"><i class="fa-solid fa-lightbulb text-amber-500"></i> ข้อค้นพบสำคัญและข้อเสนอระดับชุมชน</h4>
+        <span class="text-[11px] text-slate-400">สรุปอัตโนมัติจากทุกแปลง</span>
+      </div>
+      <div id="insights" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div class="skeleton h-20"></div><div class="skeleton h-20"></div><div class="skeleton h-20"></div><div class="skeleton h-20"></div>
+      </div>
+    </section>
+
     <!-- ===== Charts row 1 ===== -->
     <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
       <div class="lg:col-span-2 card p-5">
         <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
           <div>
             <h4 class="font-bold flex items-center gap-2"><i class="fa-solid fa-chart-column text-emerald-600"></i> ค่า pH รายแปลง เทียบช่วงที่พืชแต่ละชนิดต้องการ</h4>
-            <p class="text-xs text-slate-500">แถบเขียวจาง = ช่วง pH เหมาะสมทั่วไป 5.5–6.8 · สีแท่งตัดสินจากช่วงเฉพาะของพืชในแปลงนั้น</p>
+            <p class="text-xs text-slate-500">เส้นดำข้างแท่ง = ช่วง pH ที่พืชในแปลงนั้นต้องการ · คลิกแท่งเพื่อดูคำแนะนำ</p>
           </div>
           <div class="flex items-center gap-3 text-[11px] text-slate-600">
-            <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm inline-block bg-amber-500"></i> เป็นกรด</span>
-            <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm inline-block bg-emerald-500"></i> เหมาะสม</span>
-            <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm inline-block bg-indigo-500"></i> เป็นด่าง</span>
+            <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#d97706"></i> เป็นกรดเกินไป</span>
+            <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#059669"></i> เหมาะสม</span>
+            <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#6366f1"></i> เป็นด่างเกินไป</span>
           </div>
         </div>
         <div class="h-64 relative"><canvas id="barPhChart"></canvas></div>
@@ -169,27 +209,78 @@
     <!-- ===== Charts row 2 ===== -->
     <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div class="card p-5">
-        <h4 class="font-bold flex items-center gap-2"><i class="fa-solid fa-flask-vial text-teal-600"></i> ระดับธาตุอาหาร N · P · K ของทุกแปลง</h4>
-        <p class="text-xs text-slate-500 mb-3">จำนวนแปลงในแต่ละระดับ (สีเข้ม = ธาตุอาหารมาก)</p>
-        <div class="h-44 relative"><canvas id="npkChart"></canvas></div>
-        <div id="npkLegend" class="flex flex-wrap gap-3 text-[11px] text-slate-600 mt-2"></div>
+        <h4 class="font-bold flex items-center gap-2"><i class="fa-solid fa-stethoscope text-amber-600"></i> ปัญหาดินที่พบบ่อย</h4>
+        <p class="text-xs text-slate-500 mb-3">จำนวนแปลงที่พบปัญหาแต่ละประเภท (หนึ่งแปลงอาจมีหลายปัญหา)</p>
+        <div class="h-56 relative"><canvas id="issueChart"></canvas></div>
+        <div class="flex flex-wrap gap-3 text-[11px] text-slate-600 mt-2">
+          <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#d97706"></i> ขาด / ไม่เหมาะสม</span>
+          <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#6366f1"></i> มากเกินไป (ลดปุ๋ยได้)</span>
+        </div>
       </div>
 
-      <div class="card p-5 flex flex-col">
+      <div class="card p-5">
+        <h4 class="font-bold flex items-center gap-2"><i class="fa-solid fa-flask-vial text-teal-600"></i> ระดับธาตุอาหาร N · P · K ของทุกแปลง</h4>
+        <p class="text-xs text-slate-500 mb-3">จำนวนแปลงในแต่ละระดับ (สีเข้ม = ธาตุอาหารมาก)</p>
+        <div class="h-56 relative"><canvas id="npkChart"></canvas></div>
+        <div id="npkLegend" class="flex flex-wrap gap-3 text-[11px] text-slate-600 mt-2"></div>
+      </div>
+    </section>
+
+    <!-- ===== Map + priority ===== -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div class="lg:col-span-2 card p-5 flex flex-col">
         <div class="flex items-start justify-between gap-2">
           <div>
             <h4 class="font-bold flex items-center gap-2"><i class="fa-solid fa-location-dot text-rose-600"></i> แผนที่ตำแหน่งแปลง</h4>
-            <p class="text-xs text-slate-500 mb-3">สีหมุดตามผลวิเคราะห์ · คลิกหมุดเพื่อดูรายละเอียด</p>
+            <p class="text-xs text-slate-500 mb-3">สีหมุดตามผลวิเคราะห์ · คลิกหมุดเพื่อดูรายละเอียด · สลับภาพดาวเทียมได้ที่มุมขวาบน</p>
           </div>
-          <span id="map-count" class="text-[11px] bg-slate-100 text-slate-600 px-2 py-1 rounded-md font-semibold whitespace-nowrap">0 จุด</span>
+          <div class="flex items-center gap-2 no-print">
+            <button onclick="fitMap()" class="text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-1 rounded-md font-semibold whitespace-nowrap"><i class="fa-solid fa-expand"></i> ดูทุกจุด</button>
+            <span id="map-count" class="text-[11px] bg-slate-100 text-slate-600 px-2 py-1 rounded-md font-semibold whitespace-nowrap">0 จุด</span>
+          </div>
         </div>
-        <div class="relative flex-1 min-h-[220px] rounded-xl overflow-hidden border border-slate-200">
+        <div class="relative flex-1 min-h-[300px] rounded-xl overflow-hidden border border-slate-200">
           <div id="map" class="absolute inset-0"></div>
           <div id="map-empty" class="absolute inset-0 hidden flex-col items-center justify-center text-center text-xs text-slate-500 bg-slate-50 p-4">
             <i class="fa-solid fa-map-pin text-2xl text-slate-300 mb-2"></i>
             ยังไม่พบพิกัด GPS ที่อ่านได้ในชีต<br><span class="text-slate-400">(รูปแบบที่รองรับ เช่น 18.2888, 99.4908)</span>
           </div>
         </div>
+        <div class="flex flex-wrap gap-3 text-[11px] text-slate-600 mt-2">
+          <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full inline-block" style="background:#059669"></i> เหมาะสม</span>
+          <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full inline-block" style="background:#d97706"></i> ควรปรับปรุง</span>
+          <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full inline-block" style="background:#e11d48"></i> เร่งแก้ไข</span>
+          <span id="map-nogps" class="text-slate-400"></span>
+        </div>
+      </div>
+
+      <div class="card p-5 flex flex-col">
+        <h4 class="font-bold flex items-center gap-2"><i class="fa-solid fa-ranking-star text-rose-600"></i> แปลงที่ควรลงพื้นที่ก่อน</h4>
+        <p class="text-xs text-slate-500 mb-3">เรียงจากคะแนนสุขภาพดินต่ำสุด</p>
+        <div id="priorityList" class="space-y-2 overflow-y-auto max-h-[360px]"></div>
+      </div>
+    </section>
+
+    <!-- ===== Area summary ===== -->
+    <section class="card overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-slate-200">
+        <h4 class="font-bold flex items-center gap-2"><i class="fa-solid fa-people-roof text-teal-600"></i> สรุปรายพื้นที่ (ตำบล) สำหรับวางแผนชุมชน</h4>
+        <p class="text-xs text-slate-500">ใช้วางแผนกิจกรรมกลุ่ม เช่น จัดซื้อปูนร่วมกัน อบรมทำปุ๋ยหมัก หรือลดการใช้ปุ๋ยเคมี</p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs text-slate-600">
+          <thead class="bg-slate-50 text-slate-700 font-bold text-[11px] border-b border-slate-200">
+            <tr>
+              <th class="py-3 px-3">พื้นที่</th>
+              <th class="py-3 px-2 text-center">แปลง</th>
+              <th class="py-3 px-2 text-center">pH เฉลี่ย (ต่ำสุด–สูงสุด)</th>
+              <th class="py-3 px-2 text-center">คะแนนเฉลี่ย</th>
+              <th class="py-3 px-3">ปัญหาหลัก</th>
+              <th class="py-3 px-3 min-w-[260px]">ข้อเสนอกิจกรรมระดับชุมชน</th>
+            </tr>
+          </thead>
+          <tbody id="areaTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
       </div>
     </section>
 
@@ -199,7 +290,7 @@
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h4 class="font-bold flex items-center gap-2"><i class="fa-solid fa-list-check text-emerald-600"></i> ผลวิเคราะห์ดินและแนวทางแก้ไขรายแปลง</h4>
-            <p class="text-xs text-slate-500">เปรียบเทียบค่า pH, N, P, K กับความต้องการของพืชแต่ละชนิด · คลิกแถวเพื่อดูรายละเอียด</p>
+            <p class="text-xs text-slate-500">เปรียบเทียบค่า pH, N, P, K กับความต้องการของพืชแต่ละชนิด · คลิกแถวเพื่อดูรายละเอียด รูป และใบคำแนะนำ</p>
           </div>
           <button onclick="exportCSV()" class="no-print px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 flex items-center gap-1.5">
             <i class="fa-solid fa-file-arrow-down text-emerald-600"></i> ดาวน์โหลดผลวิเคราะห์ (CSV)
@@ -208,20 +299,25 @@
         <div class="flex flex-wrap items-center gap-2 no-print">
           <div class="relative w-full sm:w-64">
             <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
-            <input type="text" id="searchInput" placeholder="ค้นหาชื่อ, พื้นที่, พืช, คำแนะนำ..."
+            <input type="text" id="searchInput" placeholder="ค้นหาชื่อ, พื้นที่, พืช, ปัญหา, คำแนะนำ..."
                    class="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500">
           </div>
           <select id="cropFilter" class="py-1.5 px-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500">
             <option value="">พืชทุกชนิด</option>
           </select>
-          <div class="flex gap-1" id="statusChips">
+          <select id="areaFilter" class="py-1.5 px-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="">ทุกพื้นที่</option>
+          </select>
+          <div class="flex flex-wrap gap-1" id="statusChips">
             <button data-status="" class="chip active px-3 py-1.5 text-xs rounded-full border border-slate-300">ทั้งหมด</button>
             <button data-status="good" class="chip px-3 py-1.5 text-xs rounded-full border border-slate-300"><i class="fa-solid fa-circle-check text-emerald-600"></i> เหมาะสม</button>
             <button data-status="warn" class="chip px-3 py-1.5 text-xs rounded-full border border-slate-300"><i class="fa-solid fa-triangle-exclamation text-amber-600"></i> ควรปรับปรุง</button>
+            <button data-status="bad" class="chip px-3 py-1.5 text-xs rounded-full border border-slate-300"><i class="fa-solid fa-circle-exclamation text-rose-600"></i> เร่งแก้ไข</button>
           </div>
           <select id="sortSelect" class="sm:ml-auto py-1.5 px-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500">
             <option value="new">ล่าสุดก่อน</option>
             <option value="old">เก่าสุดก่อน</option>
+            <option value="scoreAsc">คะแนนต่ำ → สูง (เร่งด่วนก่อน)</option>
             <option value="phAsc">pH ต่ำ → สูง</option>
             <option value="phDesc">pH สูง → ต่ำ</option>
             <option value="name">ชื่อ ก–ฮ</option>
@@ -242,6 +338,7 @@
               <th class="py-3 px-2 text-center">N</th>
               <th class="py-3 px-2 text-center">P</th>
               <th class="py-3 px-2 text-center">K</th>
+              <th class="py-3 px-2 text-center">คะแนน</th>
               <th class="py-3 px-4 min-w-[300px]">ผลวิเคราะห์ & แนวทางแก้ไข</th>
               <th class="py-3 px-3 text-center">รูป</th>
             </tr>
@@ -254,14 +351,44 @@
 
       <div class="p-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-500 flex justify-between items-center">
         <span id="record-count">แสดง 0 รายการ</span>
-        <span class="hidden sm:inline text-slate-400">ช่วง pH ที่ใช้อ้างอิงแก้ไขได้ในตัวแปร CROP_RULES</span>
+        <span class="hidden sm:inline text-slate-400">ช่วง pH / ความต้องการธาตุอาหารของพืช แก้ไขได้ในตัวแปร CROP_RULES</span>
       </div>
+    </section>
+
+    <!-- ===== Knowledge base ===== -->
+    <section class="card p-5 space-y-2">
+      <h4 class="font-bold flex items-center gap-2 mb-1"><i class="fa-solid fa-book-open text-emerald-700"></i> คู่มือย่ออ้างอิง (ใช้ประกอบการให้คำแนะนำ)</h4>
+
+      <details class="border border-slate-200 rounded-xl">
+        <summary class="px-4 py-3 flex justify-between items-center text-sm font-semibold">ระดับความเป็นกรด–ด่างของดิน <i class="fa-solid fa-chevron-down chev text-slate-400 transition"></i></summary>
+        <div class="px-4 pb-4 overflow-x-auto"><table class="ref-table w-full text-xs" id="refPhTable"></table></div>
+      </details>
+
+      <details class="border border-slate-200 rounded-xl">
+        <summary class="px-4 py-3 flex justify-between items-center text-sm font-semibold">ปริมาณปูนที่ใช้ยกระดับ pH ดินเป็น 6.5 ตามเนื้อดิน (กก./ไร่) <i class="fa-solid fa-chevron-down chev text-slate-400 transition"></i></summary>
+        <div class="px-4 pb-4 overflow-x-auto text-xs text-slate-600 space-y-2">
+          <table class="ref-table w-full" id="refLimeTable"></table>
+          <p>คิดเป็นหินปูนบด (CaCO₃) · แปลงเป็นวัสดุอื่นโดยคูณ: <b>โดโลไมต์ ×0.92</b> · ปูนมาร์ล ×1.25 · ปูนขาว ×0.74 · ปูนเผา ×0.56 · 1 ไร่ = 1,600 ตร.ม.</p>
+          <p>ข้อควรระวัง: คลุกปูนลึก 10–15 ซม. รดน้ำ ทิ้งไว้ 4–8 สัปดาห์ก่อนปลูก · ไม่ใส่พร้อมปุ๋ยเคมี (ใส่พร้อมปุ๋ยอินทรีย์ได้) · ไม้ผลให้แบ่งใส่ 2–3 ครั้ง ห่างกัน 2–3 เดือน · อย่าใส่เกินจำเป็น</p>
+          <p class="text-slate-400">ที่มา: โปสเตอร์วิชาการ คณะเกษตร กำแพงแสน ม.เกษตรศาสตร์ — ค่าในแดชบอร์ดเป็นค่าประมาณ ควรตรวจค่าความต้องการปูน (LR) ที่สถานีพัฒนาที่ดินก่อนใช้จริง</p>
+        </div>
+      </details>
+
+      <details class="border border-slate-200 rounded-xl">
+        <summary class="px-4 py-3 flex justify-between items-center text-sm font-semibold">อาการขาด/เกินธาตุอาหารที่สังเกตได้จากใบ <i class="fa-solid fa-chevron-down chev text-slate-400 transition"></i></summary>
+        <div class="px-4 pb-4 overflow-x-auto"><table class="ref-table w-full text-xs" id="refSymptomTable"></table></div>
+      </details>
+
+      <details class="border border-slate-200 rounded-xl">
+        <summary class="px-4 py-3 flex justify-between items-center text-sm font-semibold">ช่วง pH และความต้องการธาตุอาหารของพืชที่ระบบใช้ <i class="fa-solid fa-chevron-down chev text-slate-400 transition"></i></summary>
+        <div class="px-4 pb-4 overflow-x-auto"><table class="ref-table w-full text-xs" id="refCropTable"></table></div>
+      </details>
     </section>
   </main>
 
   <!-- ===== Modal ===== -->
   <div id="imageModal" class="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target===this) closeModal()">
-    <div class="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl flex flex-col max-h-[92vh] fade-in">
+    <div class="bg-white rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl flex flex-col max-h-[92vh] fade-in">
       <div class="p-4 border-b border-slate-100 flex justify-between items-start gap-3 bg-slate-50">
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
@@ -270,56 +397,64 @@
           </div>
           <p id="modalArea" class="text-xs text-slate-500 mt-0.5"></p>
         </div>
-        <button onclick="closeModal()" aria-label="ปิด" class="w-8 h-8 shrink-0 rounded-full bg-slate-200 hover:bg-slate-300 flex items-center justify-center text-slate-600">
+        <button onclick="closeModal()" aria-label="ปิด" class="no-print w-8 h-8 shrink-0 rounded-full bg-slate-200 hover:bg-slate-300 flex items-center justify-center text-slate-600">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
 
       <div class="overflow-y-auto flex-1">
-        <div class="p-4 flex flex-col items-center justify-center bg-slate-100/60 min-h-[200px]">
-          <div id="modalLoading" class="text-center py-6">
-            <i class="fa-solid fa-spinner fa-spin text-3xl text-emerald-600 mb-2"></i>
-            <p class="text-xs text-slate-500">กำลังโหลดภาพ...</p>
-          </div>
-          <img id="modalImg" src="" alt="รูปผลการวิเคราะห์ดิน" class="max-h-[45vh] max-w-full rounded-xl shadow-md hidden object-contain">
-          <div id="modalFallback" class="hidden text-center py-6 px-4">
-            <div class="w-14 h-14 bg-slate-200 text-slate-500 rounded-full flex items-center justify-center text-xl mx-auto mb-2"><i class="fa-solid fa-image"></i></div>
-            <p id="modalFallbackText" class="text-xs text-slate-500 max-w-md mx-auto mb-3"></p>
-            <a id="modalExternalBtn" href="#" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700">
-              <i class="fa-solid fa-arrow-up-right-from-square"></i> เปิดไฟล์บน Google Drive
+        <div class="grid sm:grid-cols-5">
+          <!-- รูปผลวิเคราะห์ -->
+          <div class="sm:col-span-3 p-4 flex flex-col items-center justify-center bg-slate-100/60 min-h-[200px]">
+            <div id="modalLoading" class="text-center py-6">
+              <i class="fa-solid fa-spinner fa-spin text-3xl text-emerald-600 mb-2"></i>
+              <p class="text-xs text-slate-500">กำลังโหลดภาพ...</p>
+            </div>
+            <img id="modalImg" src="" alt="รูปผลการวิเคราะห์ดิน" class="max-h-[40vh] max-w-full rounded-xl shadow-md hidden object-contain">
+            <div id="modalFallback" class="hidden text-center py-6 px-4">
+              <div class="w-14 h-14 bg-slate-200 text-slate-500 rounded-full flex items-center justify-center text-xl mx-auto mb-2"><i class="fa-solid fa-image"></i></div>
+              <p id="modalFallbackText" class="text-xs text-slate-500 max-w-md mx-auto mb-3"></p>
+            </div>
+            <a id="modalExternalBtn" href="#" target="_blank" rel="noopener" class="no-print mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 text-slate-700 rounded-lg text-[11px] font-semibold hover:bg-slate-50">
+              <i class="fa-brands fa-google-drive text-emerald-600"></i> เปิดไฟล์บน Google Drive
             </a>
+          </div>
+          <!-- คะแนน -->
+          <div class="sm:col-span-2 p-4 flex flex-col items-center justify-center gap-2 border-t sm:border-t-0 sm:border-l border-slate-100">
+            <div id="modalScoreRing"></div>
+            <div id="modalAdviceStatus"></div>
+            <p id="modalPhRange" class="text-[11px] text-slate-500 text-center"></p>
           </div>
         </div>
 
         <div class="px-4 py-3 grid grid-cols-4 gap-2 text-center text-xs border-t border-slate-100">
-          <div class="p-2 rounded-lg border border-slate-200"><span class="text-slate-500 block text-[10px]">pH</span><span id="modalValPh" class="font-bold text-sm"></span></div>
-          <div class="p-2 rounded-lg border border-slate-200"><span class="text-slate-500 block text-[10px]">N ไนโตรเจน</span><span id="modalValN" class="font-bold text-sm"></span></div>
-          <div class="p-2 rounded-lg border border-slate-200"><span class="text-slate-500 block text-[10px]">P ฟอสฟอรัส</span><span id="modalValP" class="font-bold text-sm"></span></div>
-          <div class="p-2 rounded-lg border border-slate-200"><span class="text-slate-500 block text-[10px]">K โพแทสเซียม</span><span id="modalValK" class="font-bold text-sm"></span></div>
+          <div class="p-2 rounded-lg border border-slate-200"><span class="text-slate-500 block text-[10px]">pH</span><span id="modalValPh" class="font-bold text-sm"></span><span id="modalPhClass" class="block text-[10px] text-slate-500 mt-0.5"></span></div>
+          <div class="p-2 rounded-lg border border-slate-200"><span class="text-slate-500 block text-[10px]">N ไนโตรเจน</span><span id="modalValN" class="font-bold text-sm"></span><span id="modalNeedN" class="block text-[10px] text-slate-500 mt-0.5"></span></div>
+          <div class="p-2 rounded-lg border border-slate-200"><span class="text-slate-500 block text-[10px]">P ฟอสฟอรัส</span><span id="modalValP" class="font-bold text-sm"></span><span id="modalNeedP" class="block text-[10px] text-slate-500 mt-0.5"></span></div>
+          <div class="p-2 rounded-lg border border-slate-200"><span class="text-slate-500 block text-[10px]">K โพแทสเซียม</span><span id="modalValK" class="font-bold text-sm"></span><span id="modalNeedK" class="block text-[10px] text-slate-500 mt-0.5"></span></div>
         </div>
 
-        <div class="px-4 pb-4">
-          <div class="flex items-center gap-2 mb-2">
-            <span class="text-xs font-bold text-slate-800">ผลวิเคราะห์:</span>
-            <span id="modalAdviceStatus" class="px-2 py-0.5 rounded-full text-[11px] font-bold border"></span>
-            <span id="modalPhRange" class="text-[11px] text-slate-500"></span>
-          </div>
-          <div id="modalAdviceBody" class="grid sm:grid-cols-2 gap-3 text-xs"></div>
-        </div>
+        <div class="px-4 pb-4 space-y-3 text-xs" id="modalAdviceBody"></div>
       </div>
 
-      <div class="p-3 border-t border-slate-100 bg-white flex justify-between items-center text-xs text-slate-500">
+      <div class="no-print p-3 border-t border-slate-100 bg-white flex flex-wrap justify-between items-center gap-2 text-xs text-slate-500">
         <span id="modalTimestamp"></span>
-        <button onclick="closeModal()" class="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 rounded-lg font-medium text-slate-700">ปิด</button>
+        <div class="flex flex-wrap gap-2">
+          <a id="modalMapBtn" href="#" target="_blank" rel="noopener" class="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg font-medium text-slate-700"><i class="fa-solid fa-route text-rose-600"></i> นำทาง</a>
+          <button onclick="copyAdvice()" class="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg font-medium text-slate-700"><i class="fa-regular fa-copy text-emerald-600"></i> คัดลอกคำแนะนำ (ส่ง LINE)</button>
+          <button onclick="printModal()" class="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg font-medium text-slate-700"><i class="fa-solid fa-print text-slate-600"></i> พิมพ์ใบคำแนะนำ</button>
+          <button onclick="closeModal()" class="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 rounded-lg font-medium text-slate-700">ปิด</button>
+        </div>
       </div>
     </div>
   </div>
 
   <!-- Toast -->
-  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-2.5 rounded-xl shadow-lg text-sm text-white bg-slate-800"></div>
+  <div id="toast" class="no-print fixed bottom-4 right-4 z-50 hidden px-4 py-2.5 rounded-xl shadow-lg text-sm text-white bg-slate-800"></div>
 
   <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-400">
     ศูนย์ศึกษาและพัฒนาชุมชนลำปาง (CDL Lampang) | กรมการพัฒนาชุมชน กระทรวงมหาดไทย
+    <div class="mt-1 text-[11px]">คำแนะนำในระบบเป็นแนวทางเบื้องต้นจากชุดตรวจดินภาคสนาม · ปรึกษาสถานีพัฒนาที่ดินลำปาง หรือสายด่วนกรมพัฒนาที่ดิน 1760 ก่อนใช้ปูน/ปุ๋ยปริมาณมาก</div>
   </footer>
 
   <script>
@@ -328,42 +463,110 @@
     // =====================================================================
     const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTn5ONVvtwfif6i5VEMLcba5H37sU72lGO_lSjDahLY32Z79bYyhe4KzJoi0D517quhPwVXOIuONIm4/pub?gid=0&single=true&output=csv";
     const REFRESH_SECONDS = 30;
+    const STORE_KEY = "par70_soil_store_v2";
+    // ถ้าชีตมีแถวหายไปจริง (เช่น ลบแถว) ต้องเห็นชุดข้อมูลเดียวกันซ้ำกี่ครั้งติดกันจึงจะยอมลบออก
+    const SHRINK_CONFIRM = 3;
 
-    // ตำแหน่งคอลัมน์ในชีต (เริ่มนับ 0: A=0, B=1, ...)
+    // ตำแหน่งคอลัมน์ในชีต (เริ่มนับ 0: A=0, B=1, ...) — คอลัมน์ C (เบอร์โทร) ไม่นำมาแสดง
     const COL = { timestamp:0, name:1, area:3, gps:4, crop:5, ph:6, n:7, p:8, k:9, image:11, imageAlt:10 };
 
-    // ช่วง pH ที่เหมาะสมของพืชแต่ละชนิด (ตรวจทาน/แก้ไขตามคำแนะนำของกรมพัฒนาที่ดินได้ที่นี่)
-    // ระบบจะจับคู่จากคำในชื่อพืช ตามลำดับจากบนลงล่าง
+    // ---------------------------------------------------------------------
+    // ข้อมูลพืช: ช่วง pH ที่เหมาะสม และระดับธาตุอาหารขั้นต่ำที่พืชต้องการ
+    // ระดับ: 1=ต่ำมาก 2=ต่ำ 3=ปานกลาง 4=สูง 5=สูงมาก
+    // จับคู่จากคำในชื่อพืช ตามลำดับบนลงล่าง (ใส่ชนิดเฉพาะไว้ก่อนชนิดกว้าง)
+    // group: veg ผัก, fruit ไม้ผล, field พืชไร่, herb สมุนไพร, tree ไม้ยืนต้น
+    // ---------------------------------------------------------------------
     const CROP_RULES = [
-      { keys:["กล้วย"],            min:6.0, max:7.0 },
-      { keys:["ข้าวโพด"],          min:5.5, max:7.0 },
-      { keys:["ข้าว"],             min:5.5, max:6.5 },
-      { keys:["ลำไย"],             min:5.5, max:6.5 },
-      { keys:["มะม่วง"],           min:5.5, max:7.0 },
-      { keys:["มันสำปะหลัง"],      min:5.5, max:7.0 },
-      { keys:["ผัก","สมุนไพร"],    min:6.0, max:6.8 },
+      { keys:["กล้วย"], label:"กล้วย", group:"fruit", min:5.5, max:7.0, need:{n:3,p:3,k:4}, tip:"กล้วยต้องการโพแทสเซียมสูงช่วงแทงปลี–สร้างเครือ คืนต้นกล้วยที่ตัดแล้วสับคลุมโคนเพื่อหมุนเวียน K" },
+      { keys:["ข้าวโพด"], label:"ข้าวโพด", group:"field", min:5.5, max:7.0, need:{n:4,p:3,k:3}, tip:"ข้าวโพดใช้ไนโตรเจนมาก ควรแบ่งใส่ 2 ครั้ง (รองพื้น และช่วงต้นกำลังเติบโต) และไม่เผาตอซัง" },
+      { keys:["ข้าวเหนียว","ข้าวเจ้า","นาข้าว","ข้าว"], label:"ข้าว", group:"field", min:5.5, max:6.5, need:{n:3,p:3,k:3}, tip:"ไถกลบตอซังแทนการเผา ใช้แหนแดงหรือปอเทืองเป็นปุ๋ยพืชสดก่อนปักดำ" },
+      { keys:["ลำไย"], label:"ลำไย", group:"fruit", min:5.5, max:6.5, need:{n:3,p:3,k:4}, tip:"ลำไยต้องการ K สูงช่วงพัฒนาผล ช่วยให้ผลโตและหวาน หลังเก็บเกี่ยวใส่ปุ๋ยอินทรีย์และตัดแต่งกิ่ง" },
+      { keys:["ลิ้นจี่"], label:"ลิ้นจี่", group:"fruit", min:5.5, max:6.5, need:{n:3,p:3,k:4}, tip:"ช่วงก่อนออกดอกงดปุ๋ยไนโตรเจนสูง เพื่อไม่ให้แตกใบอ่อนแทนการออกดอก" },
+      { keys:["มะม่วง"], label:"มะม่วง", group:"fruit", min:5.5, max:7.0, need:{n:3,p:3,k:4}, tip:"หลังเก็บเกี่ยวตัดแต่งกิ่งและใส่ปุ๋ยอินทรีย์ ช่วงบำรุงผลเน้นปุ๋ยที่มี K สูง" },
+      { keys:["ทุเรียน"], label:"ทุเรียน", group:"fruit", min:5.5, max:6.5, need:{n:3,p:3,k:4}, tip:"ทุเรียนไม่ทนน้ำขัง ต้องระบายน้ำดี และคลุมโคนด้วยอินทรียวัตถุ" },
+      { keys:["มะนาว","มะกรูด","ส้มโอ","ส้มเขียวหวาน","ส้ม"], label:"ไม้ผลตระกูลส้ม", group:"fruit", min:5.5, max:6.5, need:{n:3,p:3,k:3}, tip:"ตระกูลส้มไวต่อการขาดธาตุรองในดินด่าง (ใบอ่อนเหลือง เส้นใบเขียว) ควรเสริมธาตุอาหารรอง/เสริมทางใบ" },
+      { keys:["มะละกอ"], label:"มะละกอ", group:"fruit", min:6.0, max:7.0, need:{n:3,p:3,k:4}, tip:"มะละกอไม่ทนน้ำขัง ควรยกโคก/ยกร่องให้ระบายน้ำดี" },
+      { keys:["มะพร้าว"], label:"มะพร้าว", group:"fruit", min:5.5, max:7.0, need:{n:3,p:3,k:4}, tip:"มะพร้าวต้องการ K สูง ใส่ปุ๋ยรอบทรงพุ่มแทนการใส่ชิดโคน" },
+      { keys:["อะโวคาโด"], label:"อะโวคาโด", group:"fruit", min:5.5, max:6.5, need:{n:3,p:3,k:3}, tip:"ระบายน้ำต้องดีมาก เพื่อป้องกันโรครากเน่า" },
+      { keys:["มันสำปะหลัง"], label:"มันสำปะหลัง", group:"field", min:5.5, max:7.0, need:{n:3,p:2,k:4}, tip:"มันสำปะหลังดึง K ออกจากดินมาก ควรคืนเศษลำต้นและใบสู่แปลง" },
+      { keys:["อ้อย"], label:"อ้อย", group:"field", min:5.5, max:7.5, need:{n:4,p:3,k:3}, tip:"ไม่เผาใบอ้อย ใช้คลุมดินเพื่อเพิ่มอินทรียวัตถุ" },
+      { keys:["กาแฟ"], label:"กาแฟ", group:"tree", min:5.0, max:6.5, need:{n:3,p:3,k:3}, tip:"ปลูกร่วมกับไม้ให้ร่มเงา และคลุมดินด้วยเปลือกกาแฟหมัก" },
+      { keys:["ใบชา","ชาอัสสัม","ชาจีน","เมี่ยง"], exact:["ชา"], label:"ชา/เมี่ยง", group:"tree", min:4.5, max:5.5, need:{n:4,p:3,k:3}, tip:"ชาชอบดินกรด ไม่ควรใส่ปูนหรือขี้เถ้า" },
+      { keys:["ยางพารา"], label:"ยางพารา", group:"tree", min:4.5, max:6.0, need:{n:3,p:3,k:3}, tip:"ปลูกพืชคลุมดินตระกูลถั่วระหว่างแถวช่วงยางเล็ก" },
+      { keys:["สับปะรด"], label:"สับปะรด", group:"field", min:4.5, max:5.5, need:{n:3,p:3,k:4}, tip:"สับปะรดชอบดินกรด ไม่ควรใส่ปูนมาก" },
+      { keys:["ถั่ว"], label:"พืชตระกูลถั่ว", group:"field", min:6.0, max:7.0, need:{n:2,p:3,k:3}, tip:"พืชตระกูลถั่วตรึงไนโตรเจนเองได้ ไม่ต้องใส่ N มาก แต่ต้องการ P และแคลเซียม" },
+      { keys:["มะเขือเทศ"], label:"มะเขือเทศ", group:"veg", min:6.0, max:6.8, need:{n:3,p:3,k:4}, tip:"ผลแตก/ก้นผลเน่าเกี่ยวกับการขาดแคลเซียมและการให้น้ำไม่สม่ำเสมอ" },
+      { keys:["พริก"], label:"พริก", group:"veg", min:6.0, max:7.0, need:{n:3,p:3,k:3}, tip:"คลุมแปลงด้วยฟาง และหลีกเลี่ยงการปลูกพริกซ้ำที่เดิมเพื่อลดโรคเหี่ยว" },
+      { keys:["มะเขือ"], label:"มะเขือ", group:"veg", min:5.5, max:6.8, need:{n:3,p:3,k:3}, tip:"" },
+      { keys:["กะหล่ำ","คะน้า","ผักกาด","บรอกโคลี","ผักบุ้ง","ผักชี","ผักสลัด"], label:"ผักกินใบ", group:"veg", min:6.0, max:7.0, need:{n:4,p:3,k:3}, tip:"ผักกินใบต้องการ N สูง แต่ไม่ควรใส่ยูเรียช่วง 7–10 วันก่อนเก็บเกี่ยว เพื่อลดไนเตรตตกค้าง" },
+      { keys:["แตง","ฟักทอง","บวบ","มะระ","ฟัก"], label:"พืชตระกูลแตง", group:"veg", min:5.5, max:7.0, need:{n:3,p:3,k:4}, tip:"ช่วงติดผลเน้น K ให้น้ำสม่ำเสมอ" },
+      { keys:["หอมแดง","หอมหัวใหญ่","ต้นหอม","กระเทียม"], label:"หอม/กระเทียม", group:"veg", min:6.0, max:7.0, need:{n:3,p:3,k:3}, tip:"" },
+      { keys:["มันฝรั่ง"], label:"มันฝรั่ง", group:"veg", min:5.0, max:6.0, need:{n:3,p:3,k:4}, tip:"" },
+      { keys:["ขิง","ข่า","ขมิ้น","กระชาย","ตะไคร้"], label:"พืชเครื่องเทศ", group:"herb", min:5.5, max:6.5, need:{n:3,p:3,k:3}, tip:"ดินต้องร่วนซุยระบายน้ำดี ใส่ปุ๋ยหมักมาก ๆ ช่วยให้หัว/เหง้าใหญ่" },
+      { keys:["สมุนไพร"], label:"สมุนไพร", group:"herb", min:6.0, max:7.0, need:{n:3,p:3,k:3}, tip:"สมุนไพรเน้นปุ๋ยอินทรีย์ หลีกเลี่ยงสารเคมีเพื่อคุณภาพสารสำคัญ" },
+      { keys:["ผสมผสาน"], label:"แปลงผสมผสาน", group:"veg", min:5.5, max:7.0, need:{n:3,p:3,k:3}, tip:"แปลงผสมผสาน: แยกจุดปลูกตามความต้องการ pH ของพืช และหมุนเวียนพืชตระกูลถั่ว" },
+      { keys:["ผัก"], label:"ผักสวนครัว", group:"veg", min:6.0, max:7.0, need:{n:4,p:3,k:3}, tip:"ผักสวนครัวใช้ไนโตรเจนมาก ใช้ปุ๋ยหมักและน้ำหมักชีวภาพเป็นหลัก หลีกเลี่ยงยูเรียช่วงใกล้เก็บเกี่ยว" },
+      { keys:["ไผ่"], label:"ไผ่", group:"tree", min:5.0, max:6.5, need:{n:3,p:3,k:3}, tip:"" },
+      { keys:["หญ้า"], label:"หญ้าเลี้ยงสัตว์", group:"field", min:5.5, max:7.0, need:{n:4,p:3,k:3}, tip:"" },
+      { keys:["ไม้ผล"], label:"ไม้ผล", group:"fruit", min:5.5, max:6.5, need:{n:3,p:3,k:4}, tip:"ไม้ผลส่วนใหญ่ต้องการ K สูงช่วงติดผล และควรคลุมโคนด้วยอินทรียวัตถุ" },
+      { keys:["ไม้ยืนต้น","ไม้ป่า","สัก"], label:"ไม้ยืนต้น", group:"tree", min:5.0, max:6.5, need:{n:3,p:3,k:3}, tip:"" },
     ];
-    const DEFAULT_RANGE = { min:5.5, max:6.8 };
+    const DEFAULT_RULE = { keys:[], label:"พืชทั่วไป", group:"field", min:5.5, max:7.0, need:{n:3,p:3,k:3}, tip:"" };
+
+    // ระดับความเป็นกรด-ด่างของดิน
+    const PH_CLASSES = [
+      { max:3.5,  label:"กรดรุนแรงที่สุด" },
+      { max:4.4,  label:"กรดรุนแรงมาก" },
+      { max:5.0,  label:"กรดจัดมาก" },
+      { max:5.5,  label:"กรดจัด" },
+      { max:6.0,  label:"กรดปานกลาง" },
+      { max:6.5,  label:"กรดเล็กน้อย" },
+      { max:7.3,  label:"กลาง" },
+      { max:7.8,  label:"ด่างเล็กน้อย" },
+      { max:8.4,  label:"ด่างปานกลาง" },
+      { max:9.0,  label:"ด่างจัด" },
+      { max:99,   label:"ด่างจัดมาก" },
+    ];
+
+    // ปริมาณหินปูนบด (CaCO3) กก./ไร่ เพื่อยก pH เป็น 6.5 — [ดินทราย, ร่วนปนทราย, ร่วน, เหนียว]
+    const LIME_TEXTURES = ["ดินทราย","ร่วนปนทราย","ดินร่วน","ดินเหนียว"];
+    const LIME_TABLE = [
+      [3.0, [2200,2800,3200,4000]],
+      [3.5, [1600,2000,2500,3000]],
+      [4.0, [1100,1300,1800,2100]],
+      [4.5, [ 700, 800,1000,1100]],
+      [5.0, [ 200, 300, 400, 500]],
+      [6.5, [   0,   0,   0,   0]],
+    ];
+    const DOLOMITE_FACTOR = 0.92;
+
+    const LV_LABEL = { 1:"ต่ำมาก", 2:"ต่ำ", 3:"ปานกลาง", 4:"สูง", 5:"สูงมาก" };
+    const NUT_NAME = { n:"ไนโตรเจน (N)", p:"ฟอสฟอรัส (P)", k:"โพแทสเซียม (K)" };
 
     // สีสถานะ (ใช้คู่กับไอคอน/ข้อความเสมอ)
-    const C = { good:"#10b981", acid:"#f59e0b", alk:"#6366f1", none:"#cbd5e1" };
-    // สีหมวดพืช (ลำดับคงที่ ไม่วนซ้ำ — เกิน 6 ชนิดรวมเป็น "อื่นๆ")
-    const CROP_COLORS = ["#65a30d","#0d9488","#0284c7","#d97706","#7c3aed","#db2777"];
+    const C = { good:"#059669", warn:"#d97706", bad:"#e11d48", acid:"#d97706", alk:"#6366f1", none:"#cbd5e1" };
+    const STATUS = {
+      good: { label:"เหมาะสม",      icon:"fa-circle-check",          cls:"bg-emerald-50 text-emerald-800 border-emerald-300" },
+      warn: { label:"ควรปรับปรุง",   icon:"fa-triangle-exclamation",  cls:"bg-amber-50 text-amber-800 border-amber-300" },
+      bad:  { label:"เร่งแก้ไข",     icon:"fa-circle-exclamation",    cls:"bg-rose-50 text-rose-800 border-rose-300" },
+    };
+    // สีหมวดพืช (ลำดับคงที่ ผ่านการตรวจสำหรับผู้มีภาวะตาบอดสี — เกิน 6 ชนิดรวมเป็น "อื่นๆ")
+    const CROP_COLORS = ["#65a30d","#0284c7","#d97706","#0d9488","#7c3aed","#db2777"];
     const OTHER_COLOR = "#94a3b8";
     // ระดับธาตุอาหาร: สีเดียวไล่อ่อน→เข้ม
-    const NPK_LEVELS = [
-      { key:"low",  label:"ต่ำ",     color:"#99f6e4" },
-      { key:"mid",  label:"ปานกลาง", color:"#2dd4bf" },
-      { key:"high", label:"สูง",     color:"#0d9488" },
-      { key:"vhigh",label:"สูงมาก",  color:"#134e4a" },
-    ];
+    const NPK_COLORS = { 1:"#ccfbf1", 2:"#5eead4", 3:"#14b8a6", 4:"#0f766e", 5:"#134e4a" };
 
+    let store = new Map();          // key -> แถวดิบจากชีต (ข้อมูลที่ยืนยันแล้ว)
     let rawData = [];
-    let lastCsvHash = null;
+    let renderedSig = null;
+    let shrink = { sig:null, count:0 };
+    let inflight = null;
+    let sessionNew = new Set();     // แถวที่เพิ่งเข้ามาระหว่างเปิดหน้านี้
     let charts = {};
-    let map = null, markerLayer = null;
+    let map = null, markerLayer = null, mapFitted = false;
     let statusFilter = "";
     let countdown = REFRESH_SECONDS;
+    let currentModalId = null;
 
     // =====================================================================
     // Utilities
@@ -373,18 +576,27 @@
       return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
     }
     function hash(str) { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return h; }
+    const fmtInt = v => Math.round(v).toLocaleString("th-TH");
+    const round10 = v => Math.round(v / 10) * 10;
     function toast(msg, type = "info") {
       const t = $("toast");
-      t.className = `fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-xl shadow-lg text-sm text-white fade-in ${type === "error" ? "bg-rose-600" : "bg-slate-800"}`;
+      t.className = `no-print fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-xl shadow-lg text-sm text-white fade-in ${type === "error" ? "bg-rose-600" : type === "ok" ? "bg-emerald-700" : "bg-slate-800"}`;
       t.textContent = msg;
       clearTimeout(t._h); t._h = setTimeout(() => t.classList.add("hidden"), 3500);
     }
-    function parseThaiDate(ts) {
-      // รองรับ "24/11/2026, 10:30:00" หรือ "24/11/2569 10:30:00" (Google Forms)
-      const m = ts.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
-      if (!m) { const d = Date.parse(ts); return isNaN(d) ? 0 : d; }
-      let y = +m[3]; if (y > 2400) y -= 543;
-      return new Date(y, +m[2] - 1, +m[1], +m[4], +m[5], +(m[6] || 0)).getTime();
+    function parseDate(ts) {
+      ts = String(ts || "").trim();
+      // 2026-11-10 16:29:22 (รูปแบบในชีตปัจจุบัน — Safari อ่านแบบมีช่องว่างไม่ได้ จึงแยกเอง)
+      let m = ts.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+      if (m) { let y = +m[1]; if (y > 2400) y -= 543; return new Date(y, +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime(); }
+      // 24/11/2569, 10:30:00 (Google Forms ภาษาไทย)
+      m = ts.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+      if (m) { let y = +m[3]; if (y > 2400) y -= 543; return new Date(y, +m[2] - 1, +m[1], +m[4], +m[5], +(m[6] || 0)).getTime(); }
+      const d = Date.parse(ts); return isNaN(d) ? 0 : d;
+    }
+    function fmtDate(t, raw) {
+      if (!t) return raw || "-";
+      return new Date(t).toLocaleString("th-TH", { day:"numeric", month:"short", year:"2-digit", hour:"2-digit", minute:"2-digit" });
     }
     function parseGPS(s) {
       const m = String(s || "").match(/(-?\d{1,2}\.\d+)\s*[,\s]\s*(-?\d{1,3}\.\d+)/);
@@ -394,16 +606,297 @@
       return [lat, lng];
     }
     function nutrientLevel(v) {
-      v = v || "";
-      if (v.includes("สูงมาก")) return "vhigh";
-      if (v.includes("สูง")) return "high";
-      if (v.includes("ปานกลาง")) return "mid";
-      if (v.includes("ต่ำ") || v.includes("น้อย")) return "low";
+      v = String(v || "");
+      if (/สูงมาก|มากเกิน/.test(v)) return 5;
+      if (/ต่ำมาก|น้อยมาก/.test(v)) return 1;
+      if (/สูง|มาก/.test(v)) return 4;
+      if (/ปานกลาง|กลาง|พอใช้/.test(v)) return 3;
+      if (/ต่ำ|น้อย/.test(v)) return 2;
       return null;
     }
     function driveId(url) {
       const m = (url || "").match(/\/d\/([a-zA-Z0-9_-]+)/) || (url || "").match(/id=([a-zA-Z0-9_-]+)/);
       return m ? m[1] : null;
+    }
+    function phClass(ph) { return PH_CLASSES.find(c => ph <= c.max).label; }
+
+    // =====================================================================
+    // ทำความสะอาดชื่อพืช / พื้นที่
+    // =====================================================================
+    function cropInfo(raw) {
+      raw = (raw || "").trim();
+      if (!raw) return { name:"ไม่ระบุพืช", detail:"" };
+      const m = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+      let cat = (m ? m[1] : raw).trim(), det = m ? m[2].trim() : "";
+      if (/^อื่นๆ/.test(cat)) {
+        const rest = cat.replace(/^อื่นๆ\s*[:：\-]?\s*/, "").trim();
+        return { name: det || rest || "ไม่ระบุพืช", detail:"" };
+      }
+      return { name: cat || det || "ไม่ระบุพืช", detail: det };
+    }
+    function findRule(info) {
+      for (const t of [info.detail, info.name]) {
+        if (!t) continue;
+        const r = CROP_RULES.find(r => (r.exact || []).includes(t) || r.keys.some(k => t.includes(k)));
+        if (r) return r;
+      }
+      return DEFAULT_RULE;
+    }
+    function areaParts(addr) {
+      const pick = re => { const m = addr.match(re); return m ? m[1] : null; };
+      return {
+        tambon: pick(/(?:ต\.|ตำบล)\s*([^\s,]+)/),
+        amphoe: pick(/(?:อ\.|อำเภอ)\s*([^\s,]+)/),
+        changwat: pick(/(?:จ\.|จังหวัด)\s*([^\s,]+)/),
+      };
+    }
+
+    // =====================================================================
+    // ปูน: คำนวณปริมาณโดยประมาณ (เทียบตาราง ม.เกษตรศาสตร์)
+    // =====================================================================
+    function limeAt(ph, t) {
+      if (ph >= 6.5) return 0;
+      if (ph <= LIME_TABLE[0][0]) return LIME_TABLE[0][1][t];
+      for (let i = 0; i < LIME_TABLE.length - 1; i++) {
+        const [p0, r0] = LIME_TABLE[i], [p1, r1] = LIME_TABLE[i + 1];
+        if (ph >= p0 && ph <= p1) return r0[t] + (r1[t] - r0[t]) * (ph - p0) / (p1 - p0);
+      }
+      return 0;
+    }
+    function limeEstimate(ph, target) {
+      const caco3 = [0, 1, 2, 3].map(t => Math.max(0, limeAt(ph, t) - limeAt(target, t)));
+      const dolo = caco3.map(v => round10(v * DOLOMITE_FACTOR));
+      return { target, caco3, dolo, loam: dolo[2], perM2: Math.round(dolo[2] / 1.6) };
+    }
+
+    // =====================================================================
+    // วิเคราะห์ดินต่อพืช
+    // =====================================================================
+    function fertFormula(def, lv, phState) {
+      const nSrc = phState === "alk" ? "21-0-0 (แอมโมเนียมซัลเฟต)" : "46-0-0 (ยูเรีย)";
+      const key = ["n","p","k"].filter(x => def.includes(x)).join("");
+      const map = {
+        "":    (lv.p >= 4 && lv.k >= 4)
+                 ? { text:"ไม่จำเป็นต้องใช้ปุ๋ยเคมีสูตรเสมอ", note:"P และ K ในดินสูงอยู่แล้ว เน้นปุ๋ยอินทรีย์ ถ้าต้องการเร่งการเติบโตใช้ปุ๋ยไนโตรเจนเดี่ยวปริมาณน้อย — ช่วยลดต้นทุน" }
+                 : { text:"ปุ๋ยอินทรีย์เป็นหลัก", note:"ธาตุอาหารอยู่ในเกณฑ์พอเพียง รักษาระดับด้วยปุ๋ยหมัก/ปุ๋ยคอกอย่างสม่ำเสมอ" },
+        "n":   { text:nSrc, note:"ใช้ปุ๋ยไนโตรเจนเดี่ยว ไม่ต้องใช้สูตรเสมอ (15-15-15) เพราะ P และ K เพียงพอแล้ว — ประหยัดค่าปุ๋ย แบ่งใส่ 2–3 ครั้ง" },
+        "p":   { text:"18-46-0", note:"ใส่รองพื้นหรือรองก้นหลุมใกล้ราก ฟอสฟอรัสเคลื่อนที่ในดินได้น้อย" },
+        "k":   { text:"0-0-60", note:"ใส่ช่วงพืชเริ่มติดดอก–ติดผล ช่วยคุณภาพผลผลิต" },
+        "np":  { text:`16-20-0 หรือ 18-46-0 ผสม ${nSrc.split(" ")[0]}`, note:"เน้น N และ P ไม่ต้องเพิ่ม K" },
+        "nk":  { text:`${nSrc.split(" ")[0]} ผสม 0-0-60`, note:"ผสมแม่ปุ๋ยเอง ไม่ต้องเพิ่ม P" },
+        "pk":  { text:"18-46-0 ผสม 0-0-60", note:"เน้น P และ K ไม่ต้องเพิ่ม N มาก" },
+        "npk": { text:"15-15-15 หรือ 16-16-16", note:"ใช้ร่วมกับปุ๋ยอินทรีย์เพื่อให้พืชใช้ปุ๋ยได้คุ้มค่าขึ้น" },
+      };
+      return { ...map[key], key };
+    }
+
+    function analyzeSoil(info, phRaw, nRaw, pRaw, kRaw) {
+      const rule = findRule(info);
+      const { need } = rule;
+      const min = rule.min.toFixed(1), max = rule.max.toFixed(1);
+      const crop = info.name;
+      const ph = parseFloat(phRaw);
+      const hasPh = !isNaN(ph) && ph > 0 && ph < 14;
+      const issues = [], phActs = [], nutActs = [], cautions = [], symptoms = [], follow = [];
+      let phState = "none", score = 100, lime = null;
+      const cls = hasPh ? phClass(ph) : null;
+
+      // ---------- pH ----------
+      if (hasPh) {
+        const gap = ph < rule.min ? rule.min - ph : ph > rule.max ? ph - rule.max : 0;
+        score -= Math.min(45, gap * 30);
+        if (ph < rule.min) {
+          phState = "acid";
+          issues.push(`ดิน${cls} (pH ${ph}) ต่ำกว่าช่วงที่${crop}ต้องการ (${min}–${max})`);
+          lime = limeEstimate(ph, Math.min(rule.max, +(rule.min + 0.5).toFixed(1)));
+          if (gap <= 0.3 || lime.loam < 50) {
+            phActs.push("ใส่ปุ๋ยหมักหรือปุ๋ยคอกที่ย่อยสลายแล้ว 1–2 ตัน/ไร่ (ประมาณ 0.6–1.2 กก./ตร.ม.) เพื่อลดความเป็นกรดและเพิ่มความร่วนซุย");
+            phActs.push(`ถ้าต้องการปรับเร็วขึ้น หว่านโดโลไมต์เล็กน้อย (ดินร่วนประมาณ ${fmtInt(Math.max(lime.loam, 30))} กก./ไร่) แล้ววัด pH ซ้ำ`);
+          } else {
+            phActs.push(`หว่านปูนโดโลไมต์ ประมาณ ${fmtInt(lime.dolo[0])}–${fmtInt(lime.dolo[3])} กก./ไร่ ตามเนื้อดิน (ดินร่วน ≈ ${fmtInt(lime.loam)} กก./ไร่ หรือ ≈ ${fmtInt(lime.perM2)} กรัม/ตร.ม.) เพื่อยก pH ให้ถึงราว ${lime.target}`);
+            phActs.push("คลุกปูนให้เข้ากับดินลึก 10–15 ซม. รดน้ำให้ชื้น ทิ้งไว้ 4–8 สัปดาห์ก่อนปลูก");
+            if (rule.group === "fruit" || rule.group === "tree")
+              phActs.push("ไม้ผล/ไม้ยืนต้นที่ปลูกอยู่แล้ว ให้แบ่งใส่ปูน 2–3 ครั้ง ห่างกัน 2–3 เดือน เพื่อไม่ให้กระทบราก");
+            cautions.push("อย่าใส่ปูนพร้อมปุ๋ยเคมี (ไนโตรเจนจะระเหย และฟอสฟอรัสละลายยาก) เว้นระยะ 2 สัปดาห์ขึ้นไป — ใส่พร้อมปุ๋ยอินทรีย์ได้");
+            follow.push("วัด pH ซ้ำหลังใส่ปูน 2–3 เดือน ก่อนตัดสินใจใส่เพิ่ม");
+          }
+          cautions.push("หลีกเลี่ยงปุ๋ย 21-0-0 (แอมโมเนียมซัลเฟต) เพราะทำให้ดินเป็นกรดมากขึ้น");
+          symptoms.push("รากสั้น ปลายรากกุด ต้นแคระ ใส่ปุ๋ยแล้วไม่ค่อยตอบสนอง (ธาตุอาหารถูกตรึงในดินกรด)");
+        } else if (ph > rule.max) {
+          phState = "alk";
+          issues.push(`ดิน${cls} (pH ${ph}) สูงกว่าช่วงที่${crop}ต้องการ (${min}–${max})`);
+          phActs.push("เพิ่มอินทรียวัตถุ: ปุ๋ยหมัก ปุ๋ยคอก หรือคลุมดินด้วยใบไม้/ฟาง 1–2 ตัน/ไร่ ช่วยลด pH อย่างค่อยเป็นค่อยไป");
+          phActs.push("ใช้ 21-0-0 (แอมโมเนียมซัลเฟต) เป็นแหล่งไนโตรเจนแทนยูเรีย ช่วยลดความเป็นด่าง");
+          if (gap > 0.5 || ph >= 7.8)
+            phActs.push("ด่างค่อนข้างมาก: พิจารณาใช้กำมะถันผง โดยขออัตราจากสถานีพัฒนาที่ดิน เริ่มอัตราต่ำ แล้ววัด pH ซ้ำใน 6–8 สัปดาห์");
+          phActs.push("ถ้าใบอ่อนเหลืองแต่เส้นใบเขียว ฉีดพ่นธาตุอาหารเสริม (เหล็ก สังกะสี แมงกานีส) แบบคีเลตทางใบ");
+          cautions.push("งดใส่ปูน โดโลไมต์ ขี้เถ้า และแกลบดำ เพราะจะเพิ่มความเป็นด่าง");
+          cautions.push("ตรวจแหล่งน้ำที่ใช้รด (เช่น น้ำบาดาลที่มีหินปูน) และเศษปูน/วัสดุก่อสร้างในแปลง ซึ่งอาจเป็นสาเหตุ");
+          symptoms.push("ใบอ่อนเหลืองซีดแต่เส้นใบยังเขียว (ขาดเหล็ก/สังกะสี/แมงกานีส) ยอดชะงัก");
+        } else {
+          phState = "good";
+        }
+      } else {
+        score -= 10;
+        cautions.push("ไม่พบค่า pH ในข้อมูล ควรวัด pH ซ้ำ");
+      }
+
+      // ---------- N P K ----------
+      const lv = { n:nutrientLevel(nRaw), p:nutrientLevel(pRaw), k:nutrientLevel(kRaw) };
+      const deficit = [], excess = [];
+      for (const key of ["n","p","k"]) {
+        const L = lv[key], nd = need[key];
+        if (L == null) { score -= 5; continue; }
+        if (L < nd) {
+          score -= (nd - L) * 12;
+          deficit.push(key);
+          issues.push(`${NUT_NAME[key]} ${LV_LABEL[L]} (${crop}ต้องการระดับ${LV_LABEL[nd]}ขึ้นไป)`);
+        } else if (L === 5 && nd < 5) {
+          score -= key === "n" ? 6 : 4;
+          excess.push(key);
+        }
+      }
+
+      if (deficit.includes("n")) {
+        nutActs.push("เพิ่มไนโตรเจนแบบอินทรีย์: มูลไก่/มูลวัวหมัก น้ำหมักปลา (ฉีดพ่นทางใบ) หรือปลูกปอเทือง/ถั่วพร้าแล้วไถกลบช่วงออกดอก");
+        symptoms.push("ไนโตรเจนต่ำ: ใบล่าง/ใบแก่เหลืองซีดทั้งใบ ต้นโตช้า แคระแกร็น");
+      }
+      if (deficit.includes("p")) {
+        nutActs.push(phState === "acid"
+          ? "เพิ่มฟอสฟอรัส: ร็อคฟอสเฟตหรือกระดูกป่นได้ผลดีในดินกรด — แต่ควรแก้ pH ด้วย เพราะดินกรดตรึงฟอสฟอรัสไว้"
+          : phState === "alk"
+          ? "เพิ่มฟอสฟอรัส: ใส่ปุ๋ยอินทรีย์ร่วมกับปุ๋ย P เป็นแถบใกล้ราก (ดินด่างตรึง P ด้วยแคลเซียม ร็อคฟอสเฟตจะได้ผลน้อย)"
+          : "เพิ่มฟอสฟอรัส: กระดูกป่น มูลค้างคาว หรือปุ๋ยหมักที่มี P สูง ใส่รองก้นหลุม");
+        symptoms.push("ฟอสฟอรัสต่ำ: ใบเขียวเข้มอมม่วง/แดง รากน้อย ออกดอกช้า");
+      }
+      if (deficit.includes("k")) {
+        nutActs.push(phState === "alk"
+          ? "เพิ่มโพแทสเซียม: น้ำหมักผลไม้สุก คืนเศษพืช (ต้นกล้วย ฟาง) สู่แปลง — ไม่ใช้ขี้เถ้าเพราะดินเป็นด่างอยู่แล้ว"
+          : "เพิ่มโพแทสเซียม: ขี้เถ้าไม้/แกลบดำ น้ำหมักผลไม้สุก และคืนเศษพืช (ต้นกล้วย ฟาง) สู่แปลง");
+        symptoms.push("โพแทสเซียมต่ำ: ขอบใบแก่เหลืองแล้วไหม้ ผลเล็ก ไม่หวาน ต้นล้มง่าย");
+      }
+      if (excess.includes("n")) cautions.push("ไนโตรเจนสูงมาก: งดยูเรียชั่วคราว ระวังพืชอวบ ล้มง่าย เพลี้ยและโรคระบาด และไนเตรตสะสมในผักใบ");
+      if (excess.includes("p")) cautions.push("ฟอสฟอรัสสูงมาก: งดปุ๋ยที่ตัวกลางสูง (เช่น 18-46-0, 16-20-0, 15-15-15) อาจทำให้พืชดูดสังกะสี/เหล็กได้น้อยลง");
+      if (excess.includes("k")) cautions.push("โพแทสเซียมสูงมาก: งด 0-0-60 และสูตรตัวท้ายสูง K ที่มากเกินขัดขวางการดูดแมกนีเซียมและแคลเซียม");
+
+      const formula = fertFormula(deficit, lv, phState);
+      if (rule.tip) nutActs.push(rule.tip);
+
+      score = Math.max(0, Math.min(100, Math.round(score)));
+      const hasIssue = issues.length > 0;
+      const level = !hasIssue ? "good" : score < 60 ? "bad" : "warn";
+
+      let status;
+      if (level === "good") status = excess.length ? "เหมาะสม (ลดปุ๋ยได้)" : "เหมาะสมดี";
+      else if (phState === "acid" || phState === "alk") status = level === "bad" ? "เร่งแก้ pH ดิน" : "ควรปรับ pH ดิน";
+      else status = level === "bad" ? "เร่งเพิ่มธาตุอาหาร" : "ควรเพิ่มธาตุอาหาร";
+
+      if (!hasIssue) {
+        phActs.push("รักษาหน้าดินด้วยปุ๋ยหมักอินทรีย์อย่างสม่ำเสมอ และคลุมดินเพื่อรักษาความชื้น/จุลินทรีย์");
+      }
+      follow.push("ตรวจดินซ้ำทุก 6–12 เดือน หรือก่อนเริ่มฤดูปลูกใหม่ และจดบันทึกปุ๋ยที่ใส่เทียบกับผลผลิต");
+      if (level === "bad") follow.push("ส่งตัวอย่างดินตรวจละเอียดที่สถานีพัฒนาที่ดินลำปาง (สายด่วน 1760) เพื่อยืนยันผลก่อนใช้ปูน/ปุ๋ยปริมาณมาก");
+
+      const allActs = [...phActs, ...nutActs];
+      const summary = `${hasIssue ? issues.join(", ") : `ค่า pH และธาตุอาหารเหมาะสมต่อ${crop}`} 👉 ${[allActs[0], `ปุ๋ยแนะนำ: ${formula.text}`, cautions.find(c => /สูงมาก/.test(c))].filter(Boolean).join("; ")}`;
+
+      return {
+        level, status, score, phState, phClass: cls, range:{ min:rule.min, max:rule.max }, rule, lv, need,
+        issues, phActs, nutActs, cautions, symptoms, follow, formula, lime, deficit, excess, summary,
+      };
+    }
+
+    // =====================================================================
+    // ข้อมูล: แปลงแถว + กันข้อมูลย้อนกลับ
+    // =====================================================================
+    function rowKey(r) { return `${(r[COL.timestamp] || "").trim()}|${(r[COL.name] || "").trim()}`; }
+
+    function snapshotFromRows(rows) {
+      const snap = new Map();
+      for (const r0 of rows) {
+        if (!r0 || !r0[0]) continue;
+        const r = r0.map(v => String(v ?? "").trim());
+        if (/ประทับเวลา|Timestamp|^เวลา/i.test(r[0]) && !parseDate(r[0])) continue; // แถวหัวตาราง
+        let k = rowKey(r), i = 2;
+        while (snap.has(k)) k = `${rowKey(r)}#${i++}`;
+        snap.set(k, r);
+      }
+      return snap;
+    }
+    const maxTime = m => { let t = 0; m.forEach(r => { t = Math.max(t, parseDate(r[0])); }); return t; };
+    const mapSig = m => hash(JSON.stringify([...m.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1)));
+
+    /**
+     * รวมข้อมูลจากชีตเข้ากับข้อมูลที่แสดงอยู่ โดยไม่ให้ย้อนกลับไปเป็นชุดเก่า
+     *  - ชุดใหม่มีครบทุกแถวเดิม และไม่เก่ากว่า  → ใช้ชุดใหม่ทั้งหมด (รับการแก้ไขค่าในชีตด้วย)
+     *  - ชุดใหม่เก่ากว่า (แคชของ Google)        → รับเฉพาะแถวที่ยังไม่เคยมี ไม่ลบ ไม่ย้อนค่า
+     *  - แถวหายจริง (ลบในชีต)                  → ลบออกเมื่อเห็นชุดเดิมซ้ำ SHRINK_CONFIRM ครั้งติดกัน
+     */
+    function mergeSnapshot(snap) {
+      const before = new Set(store.keys());
+      const snapMax = maxTime(snap), curMax = maxTime(store);
+      const missing = [...store.keys()].filter(k => !snap.has(k));
+      let mode;
+      if (!store.size || (snapMax >= curMax && missing.length === 0)) {
+        store = new Map(snap); shrink = { sig:null, count:0 }; mode = "fresh";
+      } else {
+        const sig = mapSig(snap);
+        if (snapMax >= curMax) {
+          shrink = shrink.sig === sig ? { sig, count: shrink.count + 1 } : { sig, count:1 };
+        } else {
+          shrink = { sig:null, count:0 };
+        }
+        if (shrink.count >= SHRINK_CONFIRM) {
+          store = new Map(snap); shrink = { sig:null, count:0 }; mode = "deleted";
+        } else {
+          snap.forEach((r, k) => { if (!store.has(k)) store.set(k, r); });
+          mode = "stale-ignored";
+        }
+      }
+      const added = [...store.keys()].filter(k => !before.has(k));
+      return { mode, added };
+    }
+
+    function buildItems() {
+      const tambonNames = new Set();
+      store.forEach(r => { const t = areaParts(r[COL.area] || "").tambon; if (t) tambonNames.add(t); });
+      const items = [];
+      store.forEach((r, key) => {
+        const g = idx => (r[idx] || "").trim();
+        const info = cropInfo(g(COL.crop));
+        const area = g(COL.area) || "ไม่ระบุพื้นที่";
+        const ap = areaParts(area);
+        if (!ap.tambon) { for (const t of tambonNames) if (area.includes(t)) { ap.tambon = t; break; } }
+        const areaGroup = ap.tambon ? `ต.${ap.tambon}` : ap.amphoe ? `อ.${ap.amphoe}` : ap.changwat ? `จ.${ap.changwat}`
+          : (g(COL.area) ? area.replace(/^[\d\/\s-]+/, "").slice(0, 30) || area : "ไม่ระบุพื้นที่");
+        const item = {
+          id: hash(key) >>> 0, key,
+          timestamp: g(COL.timestamp),
+          time: parseDate(g(COL.timestamp)),
+          name: g(COL.name) || "ไม่ระบุชื่อ",
+          area, areaGroup,
+          gps: g(COL.gps) || "-",
+          latlng: parseGPS(g(COL.gps)),
+          crop: info.name, cropDetail: info.detail, rawCrop: g(COL.crop),
+          cropLabel: info.detail ? `${info.name} · ${info.detail}` : info.name,
+          ph: g(COL.ph) || "-", n: g(COL.n) || "-", p: g(COL.p) || "-", k: g(COL.k) || "-",
+          imageUrl: g(COL.image) || g(COL.imageAlt),
+        };
+        item.analysis = analyzeSoil(info, item.ph, item.n, item.p, item.k);
+        items.push(item);
+      });
+      return items.sort((a, b) => a.time - b.time);
+    }
+
+    function saveStore() {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify([...store.entries()])); } catch (e) {}
+    }
+    function loadStoreFromCache() {
+      try {
+        const s = JSON.parse(localStorage.getItem(STORE_KEY) || "[]");
+        if (Array.isArray(s) && s.length) { store = new Map(s); return true; }
+      } catch (e) {}
+      return false;
     }
 
     // =====================================================================
@@ -412,201 +905,222 @@
     async function fetchCSVWithFallback() {
       const url = SHEET_CSV_URL + "&_t=" + Date.now();
       try {
-        const res = await fetch(url);
+        const res = await fetch(url, { cache:"no-store" });
         if (!res.ok) throw new Error(res.status);
         return await res.text();
       } catch (err) {
-        const res = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`);
+        const res = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`, { cache:"no-store" });
         if (!res.ok) throw new Error("Proxy error");
         return await res.text();
       }
     }
 
-    async function loadSheetData(isManual = false) {
-      const badge = $("conn-badge"), icon = $("refresh-icon");
-      icon.classList.add("fa-spin");
-      countdown = REFRESH_SECONDS;
-      try {
-        const csv = await fetchCSVWithFallback();
-        const h = hash(csv);
-        if (h !== lastCsvHash) {
-          lastCsvHash = h;
+    function loadSheetData(isManual = false) {
+      // กันการโหลดซ้อนกัน (ผลที่มาช้ากว่าอาจเป็นข้อมูลเก่าแล้วทับของใหม่)
+      if (inflight) { if (isManual) toast("กำลังโหลดข้อมูลอยู่..."); return inflight; }
+      inflight = (async () => {
+        const badge = $("conn-badge"), icon = $("refresh-icon");
+        icon.classList.add("fa-spin");
+        countdown = REFRESH_SECONDS;
+        try {
+          const csv = await fetchCSVWithFallback();
+          if (/^\s*<(!doctype|html)/i.test(csv)) throw new Error("ได้หน้าเว็บแทน CSV");
           const rows = Papa.parse(csv, { header:false, skipEmptyLines:true }).data;
-          rawData = parseRows(rows);
-          rawData.length ? updateDashboardUI() : showEmpty();
-          if (isManual) toast(`โหลดข้อมูลแล้ว ${rawData.length} แปลง`);
-        } else if (isManual) {
-          toast("ข้อมูลเป็นปัจจุบันแล้ว");
+          const snap = snapshotFromRows(rows);
+          if (!snap.size && store.size) throw new Error("ชีตส่งข้อมูลว่างมา (ข้ามรอบนี้)");
+          const firstLoad = renderedSig === null;
+          const { mode, added } = mergeSnapshot(snap);
+          if (!firstLoad) added.forEach(k => sessionNew.add(k));
+          saveStore();
+          const changed = refreshUI();
+          if (added.length && !firstLoad && !isManual) toast(`มีข้อมูลใหม่ ${added.length} แปลง`, "ok");
+          if (isManual) toast(changed ? `โหลดข้อมูลแล้ว ${rawData.length} แปลง` : "ข้อมูลเป็นปัจจุบันแล้ว");
+          if (mode === "deleted") toast("ข้อมูลในชีตมีการลบแถว ระบบปรับตามแล้ว");
+          badge.className = "px-2 py-0.5 text-[11px] rounded-full bg-emerald-400/20 text-emerald-100 border border-emerald-300/30";
+          badge.innerHTML = `<i class="fa-solid fa-circle text-[7px] text-emerald-300 mr-1 align-middle animate-pulse"></i> เชื่อมต่อสด · ${rawData.length} แปลง`;
+          $("last-updated").textContent = new Date().toLocaleTimeString("th-TH");
+        } catch (e) {
+          console.error(e);
+          badge.className = "px-2 py-0.5 text-[11px] rounded-full bg-rose-500/30 text-rose-100 border border-rose-300/30";
+          badge.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i> ดึงชีตไม่สำเร็จ${rawData.length ? " · แสดงข้อมูลล่าสุดที่มี" : ""}`;
+          if (isManual || !rawData.length) toast("ดึงข้อมูลจาก Google Sheets ไม่สำเร็จ จะลองใหม่อัตโนมัติ", "error");
+          if (!rawData.length) showEmpty("ไม่สามารถเชื่อมต่อ Google Sheets ได้");
+        } finally {
+          icon.classList.remove("fa-spin");
         }
-        badge.className = "px-2 py-0.5 text-[11px] rounded-full bg-emerald-400/20 text-emerald-100 border border-emerald-300/30";
-        badge.innerHTML = `<i class="fa-solid fa-circle text-[7px] text-emerald-300 mr-1 align-middle animate-pulse"></i> เชื่อมต่อสด · ${rawData.length} แปลง`;
-        $("last-updated").textContent = new Date().toLocaleTimeString("th-TH");
-      } catch (e) {
-        console.error(e);
-        badge.className = "px-2 py-0.5 text-[11px] rounded-full bg-rose-500/30 text-rose-100 border border-rose-300/30";
-        badge.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i> ดึงชีตไม่สำเร็จ`;
-        toast("ดึงข้อมูลจาก Google Sheets ไม่สำเร็จ จะลองใหม่อัตโนมัติ", "error");
-        if (!rawData.length) showEmpty("ไม่สามารถเชื่อมต่อ Google Sheets ได้");
-      } finally {
-        icon.classList.remove("fa-spin");
-      }
+      })().finally(() => { inflight = null; });
+      return inflight;
+    }
+
+    function resetCacheAndReload() {
+      try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+      store = new Map(); shrink = { sig:null, count:0 }; renderedSig = null; sessionNew.clear();
+      rawData = []; showSkeleton();
+      toast("ล้างข้อมูลที่จำไว้แล้ว กำลังโหลดจากชีตใหม่...");
+      loadSheetData(true);
+    }
+
+    // วาดใหม่เฉพาะเมื่อข้อมูลเปลี่ยนจริง (ไม่กระพริบ/ไม่รีเซ็ตแผนที่ทุก 30 วิ)
+    function refreshUI() {
+      const sig = mapSig(store);
+      if (sig === renderedSig) return false;
+      renderedSig = sig;
+      rawData = buildItems();
+      rawData.length ? updateDashboardUI() : showEmpty();
+      if (currentModalId != null && rawData.some(d => d.id === currentModalId)) openModal(currentModalId, true);
+      return true;
     }
 
     // =====================================================================
-    // ทำความสะอาดชื่อพืช
+    // KPI + ข้อค้นพบ + กราฟ
     // =====================================================================
-    function cleanCropName(raw) {
-      if (!raw) return "ไม่ระบุพืช";
-      raw = raw.trim();
-      const p = raw.match(/\(([^)]+)\)/);
-      if (p && p[1].trim()) return p[1].trim();
-      return raw.replace(/^อื่นๆ\s*[:：\-]?\s*/g, "").trim() || "ไม่ระบุพืช";
-    }
+    function countBy(list, fn) { const o = {}; list.forEach(d => { const k = fn(d); o[k] = (o[k] || 0) + 1; }); return o; }
 
-    function cropRange(crop) {
-      const rule = CROP_RULES.find(r => r.keys.some(k => crop.includes(k)));
-      return rule ? { min:rule.min, max:rule.max } : DEFAULT_RANGE;
-    }
-
-    // =====================================================================
-    // วิเคราะห์ดินต่อพืช
-    // =====================================================================
-    function analyzeSoilForCrop(crop, ph, n, p, k) {
-      const phNum = parseFloat(ph);
-      const { min, max } = cropRange(crop);
-      const issues = [], solutions = [];
-      let phState = "none";
-
-      if (!isNaN(phNum)) {
-        if (phNum < min) {
-          phState = "acid";
-          if (phNum <= 5.5) {
-            issues.push(`ดินเป็นกรด (pH ${phNum}) ต่ำกว่าช่วงที่${crop}ต้องการ (${min}–${max})`);
-            solutions.push("หว่านปูนโดโลไมต์ 50–100 กก./ไร่ เพื่อลดความเป็นกรดและเพิ่มแคลเซียม-แมกนีเซียม");
-          } else {
-            issues.push(`ดินเป็นกรดเล็กน้อย (pH ${phNum})`);
-            solutions.push("เติมปุ๋ยหมักหรือปุ๋ยคอกเพื่อบำรุงโครงสร้างดินและช่วยปรับ pH");
-          }
-        } else if (phNum > max) {
-          phState = "alk";
-          issues.push(`ดินค่อนข้างเป็นด่าง (pH ${phNum}) สูงกว่าช่วงที่${crop}ต้องการ (${min}–${max})`);
-          solutions.push("ใส่อินทรียวัตถุหรือน้ำหมักชีวภาพรสเปรี้ยวเพื่อปรับสมดุลดิน");
-        } else {
-          phState = "good";
-        }
-      }
-
-      const nL = nutrientLevel(n), pL = nutrientLevel(p), kL = nutrientLevel(k);
-      if (nL === "low") { issues.push("ไนโตรเจน (N) ต่ำ"); solutions.push("เสริมมูลไก่หมัก ปุ๋ยพืชสด หรือน้ำหมักปลา เพื่อบำรุงใบและลำต้น"); }
-      if (pL === "low") { issues.push("ฟอสฟอรัส (P) ต่ำ"); solutions.push("ใส่ร็อคฟอสเฟตหรือกระดูกป่นหมัก เพื่อเสริมการพัฒนาระบบราก"); }
-      if (kL === "low") { issues.push("โพแทสเซียม (K) ต่ำ"); solutions.push("ใส่ขี้เถ้า แกลบดำ หรือน้ำหมักผลไม้สุก เพื่อบำรุงผลผลิต"); }
-
-      const pkHigh = ["high","vhigh"].includes(pL) && ["high","vhigh"].includes(kL);
-      if (pkHigh) solutions.push("P และ K สูงอยู่แล้ว ควรงด/ลดปุ๋ยเคมีสูตรที่มี P-K สูงชั่วคราว");
-
-      const good = issues.length === 0;
-      let status, summary;
-      if (good) {
-        status = pkHigh ? "สมบูรณ์ดีมาก" : "เหมาะสมดี";
-        if (!solutions.length) solutions.push("รักษาหน้าดินด้วยปุ๋ยหมักอินทรีย์อย่างสม่ำเสมอ");
-        else solutions.push("เน้นเติมอินทรียวัตถุเพื่อรักษาจุลินทรีย์ในดิน");
-        summary = `ค่า pH และธาตุอาหารเหมาะสมต่อ${crop} 👉 ${solutions.join("; ")}`;
-      } else {
-        status = phState === "acid" || phState === "alk" ? "ควรปรับ pH ดิน" : "ควรเพิ่มธาตุอาหาร";
-        summary = `${issues.join(", ")} 👉 ${solutions.join("; ")}`;
-      }
-      return { level: good ? "good" : "warn", status, issues, solutions, summary, phState, range:{min,max} };
-    }
-
-    // =====================================================================
-    // แปลงแถวจากชีต
-    // =====================================================================
-    function parseRows(rows) {
-      const start = rows[0] && /ประทับเวลา|Timestamp|เวลา/i.test(rows[0][0] || "") ? 1 : 0;
-      const items = [];
-      for (let i = start; i < rows.length; i++) {
-        const r = rows[i];
-        if (!r || !r[0]) continue;
-        const g = idx => (r[idx] || "").trim();
-        const crop = cleanCropName(g(COL.crop));
-        const item = {
-          id: i + 1,
-          timestamp: g(COL.timestamp),
-          time: parseThaiDate(g(COL.timestamp)),
-          name: g(COL.name) || `แปลงที่ ${i + 1}`,
-          area: g(COL.area) || "ไม่ระบุพื้นที่",
-          gps: g(COL.gps) || "-",
-          latlng: parseGPS(g(COL.gps)),
-          crop, rawCrop: g(COL.crop),
-          ph: g(COL.ph) || "-", n: g(COL.n) || "-", p: g(COL.p) || "-", k: g(COL.k) || "-",
-          imageUrl: g(COL.image) || g(COL.imageAlt),
-        };
-        item.analysis = analyzeSoilForCrop(crop, item.ph, item.n, item.p, item.k);
-        items.push(item);
-      }
-      return items;
-    }
-
-    // =====================================================================
-    // KPI + กราฟ
-    // =====================================================================
     function updateDashboardUI() {
       const total = rawData.length;
-      const good = rawData.filter(d => d.analysis.level === "good").length;
-      const warn = total - good;
-      const areas = new Set(rawData.map(d => d.area)).size;
+      const lvCount = countBy(rawData, d => d.analysis.level);
+      const good = lvCount.good || 0, warn = lvCount.warn || 0, bad = lvCount.bad || 0;
+      const areas = new Set(rawData.map(d => d.areaGroup)).size;
 
       $("stat-total").textContent = total;
-      $("stat-total-sub").textContent = `จาก ${areas} พื้นที่`;
+      $("stat-total-sub").textContent = `จาก ${areas} พื้นที่ (ตำบล)`;
       $("stat-good").textContent = good;
       $("stat-warn").textContent = warn;
+      $("stat-bad").textContent = bad;
       $("bar-good").style.width = (good / total * 100) + "%";
       $("bar-warn").style.width = (warn / total * 100) + "%";
+      $("bar-bad").style.width = (bad / total * 100) + "%";
 
       const phList = rawData.map(d => parseFloat(d.ph)).filter(v => !isNaN(v) && v > 0);
       if (phList.length) {
         const avg = phList.reduce((a, b) => a + b, 0) / phList.length;
         $("stat-ph").textContent = avg.toFixed(1);
+        $("stat-ph-class").textContent = phClass(avg);
         const pos = Math.min(100, Math.max(0, (avg - 4) / 5 * 100));
         $("ph-marker").style.left = `calc(${pos}% - 2px)`;
         $("ph-marker").style.display = "block";
       }
+      const avgScore = rawData.reduce((s, d) => s + d.analysis.score, 0) / total;
+      $("stat-score").textContent = Math.round(avgScore);
 
-      const cropCounts = {};
-      rawData.forEach(d => cropCounts[d.crop] = (cropCounts[d.crop] || 0) + 1);
+      const cropCounts = countBy(rawData, d => d.crop);
       const sorted = Object.entries(cropCounts).sort((a, b) => b[1] - a[1]);
       if (sorted.length) {
         $("stat-top-crop").textContent = sorted[0][0];
         $("stat-top-crop-sub").textContent = `${sorted[0][1]} แปลง (${Math.round(sorted[0][1] / total * 100)}%)`;
       }
 
-      // ตัวเลือกกรองพืช
+      // ตัวเลือกกรอง
       const sel = $("cropFilter"), cur = sel.value;
       sel.innerHTML = `<option value="">พืชทุกชนิด (${total})</option>` +
         sorted.map(([c, n]) => `<option value="${esc(c)}">${esc(c)} (${n})</option>`).join("");
       sel.value = sorted.some(([c]) => c === cur) ? cur : "";
+      const aSel = $("areaFilter"), aCur = aSel.value;
+      const areaSorted = Object.entries(countBy(rawData, d => d.areaGroup)).sort((a, b) => b[1] - a[1]);
+      aSel.innerHTML = `<option value="">ทุกพื้นที่ (${areas})</option>` +
+        areaSorted.map(([a, n]) => `<option value="${esc(a)}">${esc(a)} (${n})</option>`).join("");
+      aSel.value = areaSorted.some(([a]) => a === aCur) ? aCur : "";
 
+      renderInsights();
       renderPhChart();
       renderCropChart(sorted);
+      renderIssueChart();
       renderNpkChart();
       renderMap();
+      renderPriority();
+      renderAreaTable();
       renderTable();
+    }
+
+    function issueStats(list) {
+      const c = (fn) => list.filter(fn).length;
+      return [
+        { key:"acid",  label:"ดินเป็นกรดเกินไป",  type:"lack", n:c(d => d.analysis.phState === "acid") },
+        { key:"alk",   label:"ดินเป็นด่างเกินไป",  type:"lack", n:c(d => d.analysis.phState === "alk") },
+        { key:"n-",    label:"ไนโตรเจน (N) ไม่พอ", type:"lack", n:c(d => d.analysis.deficit.includes("n")) },
+        { key:"p-",    label:"ฟอสฟอรัส (P) ไม่พอ", type:"lack", n:c(d => d.analysis.deficit.includes("p")) },
+        { key:"k-",    label:"โพแทสเซียม (K) ไม่พอ", type:"lack", n:c(d => d.analysis.deficit.includes("k")) },
+        { key:"n+",    label:"N สูงมาก",           type:"excess", n:c(d => d.analysis.excess.includes("n")) },
+        { key:"p+",    label:"P สูงมาก",           type:"excess", n:c(d => d.analysis.excess.includes("p")) },
+        { key:"k+",    label:"K สูงมาก",           type:"excess", n:c(d => d.analysis.excess.includes("k")) },
+      ];
+    }
+
+    function renderInsights() {
+      const total = rawData.length, pct = n => Math.round(n / total * 100);
+      const st = Object.fromEntries(issueStats(rawData).map(s => [s.key, s.n]));
+      const cards = [];
+      const pkHigh = rawData.filter(d => d.analysis.lv.p >= 5 || d.analysis.lv.k >= 5).length;
+      if (st.acid) {
+        const acid = rawData.filter(d => d.analysis.lime && d.analysis.lime.loam >= 50);
+        const avgLime = acid.length ? acid.reduce((s, d) => s + d.analysis.lime.loam, 0) / acid.length : 0;
+        cards.push({ icon:"fa-mountain", color:"amber", n:st.acid,
+          title:`ดินเป็นกรด ${st.acid} แปลง (${pct(st.acid)}%)`,
+          body: acid.length
+            ? `${acid.length} แปลงควรใส่โดโลไมต์ เฉลี่ยราว ${fmtInt(avgLime)} กก./ไร่ (ดินร่วน) — เสนอรวมกลุ่มจัดซื้อปูนร่วมกันเพื่อลดต้นทุน`
+            : "ส่วนใหญ่เป็นกรดเล็กน้อย แก้ได้ด้วยปุ๋ยหมัก/ปุ๋ยคอก — ส่งเสริมการทำปุ๋ยหมักในชุมชน" });
+      }
+      if (st.alk) cards.push({ icon:"fa-droplet", color:"indigo", n:st.alk,
+        title:`ดินเป็นด่าง ${st.alk} แปลง (${pct(st.alk)}%)`,
+        body:"งดใส่ปูน/ขี้เถ้า เพิ่มอินทรียวัตถุ ใช้ 21-0-0 แทนยูเรีย และตรวจคุณภาพน้ำที่ใช้รด" });
+      if (pkHigh) cards.push({ icon:"fa-piggy-bank", color:"teal", n:pkHigh,
+        title:`P หรือ K สูงมาก ${pkHigh} แปลง (${pct(pkHigh)}%)`,
+        body:"มักเกิดจากการใส่ปุ๋ยสูตรเสมอต่อเนื่อง — แนะนำลด/งดปุ๋ย P-K ใช้ปุ๋ยไนโตรเจนเดี่ยวหรือปุ๋ยอินทรีย์แทน ช่วยลดต้นทุนการผลิต" });
+      const nLow = st["n-"];
+      if (nLow) cards.push({ icon:"fa-leaf", color:"lime", n:nLow,
+        title:`ไนโตรเจนไม่พอ ${nLow} แปลง (${pct(nLow)}%)`,
+        body:"ส่งเสริมปุ๋ยหมัก น้ำหมักปลา และปลูกพืชปุ๋ยสด (ปอเทือง ถั่วพร้า) หมุนเวียนในแปลง" });
+      if (st["p-"] + st["k-"]) cards.push({ icon:"fa-flask", color:"amber", n:st["p-"] + st["k-"],
+        title:`P ไม่พอ ${st["p-"]} · K ไม่พอ ${st["k-"]} แปลง`,
+        body:"เสริมกระดูกป่น/มูลค้างคาว (P) และขี้เถ้า เศษพืช น้ำหมักผลไม้ (K) ตามสภาพ pH ของแต่ละแปลง" });
+      const good = rawData.filter(d => d.analysis.level === "good").length;
+      cards.push({ icon:"fa-circle-check", color:"emerald", n:-1,
+        title:`ดินเหมาะสม ${good} แปลง (${pct(good)}%)`,
+        body: good ? "ใช้เป็นแปลงต้นแบบ/จุดเรียนรู้ ถ่ายทอดวิธีดูแลดินให้เพื่อนเกษตรกร" : "ยังไม่มีแปลงที่ค่าดินเหมาะสมครบทุกด้าน" });
+
+      const colorCls = {
+        amber:"bg-amber-50 border-amber-200 text-amber-900", indigo:"bg-indigo-50 border-indigo-200 text-indigo-900",
+        teal:"bg-teal-50 border-teal-200 text-teal-900", lime:"bg-lime-50 border-lime-200 text-lime-900",
+        emerald:"bg-emerald-50 border-emerald-200 text-emerald-900",
+      };
+      $("insights").innerHTML = cards.sort((a, b) => b.n - a.n).slice(0, 4).map(c => `
+        <div class="rounded-xl border p-3 ${colorCls[c.color]}">
+          <p class="font-bold text-[13px] mb-1"><i class="fa-solid ${c.icon} mr-1"></i>${esc(c.title)}</p>
+          <p class="text-slate-700 leading-snug">${esc(c.body)}</p>
+        </div>`).join("");
     }
 
     Chart.defaults.font.family = "'Sarabun', sans-serif";
     Chart.defaults.color = "#64748b";
 
-    // วาดแถบช่วง pH ที่เหมาะสมไว้ด้านหลังแท่ง
-    const optimalBand = {
-      id: "optimalBand",
-      beforeDatasetsDraw(chart) {
-        const { ctx, chartArea:a, scales:{ y } } = chart;
-        const top = y.getPixelForValue(DEFAULT_RANGE.max), bot = y.getPixelForValue(DEFAULT_RANGE.min);
+    // เส้นช่วง pH ที่พืชแต่ละแปลงต้องการ (วาดข้างแท่ง)
+    const rangeBrackets = {
+      id: "rangeBrackets",
+      afterDatasetsDraw(chart) {
+        const items = chart.$items; if (!items) return;
+        const { ctx, scales:{ y } } = chart;
         ctx.save();
-        ctx.fillStyle = "rgba(16,185,129,0.10)";
-        ctx.fillRect(a.left, top, a.right - a.left, bot - top);
-        ctx.strokeStyle = "rgba(16,185,129,0.5)"; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
-        [top, bot].forEach(yy => { ctx.beginPath(); ctx.moveTo(a.left, yy); ctx.lineTo(a.right, yy); ctx.stroke(); });
+        ctx.strokeStyle = "rgba(15,23,42,.7)"; ctx.lineWidth = 2; ctx.lineCap = "round";
+        chart.getDatasetMeta(0).data.forEach((bar, i) => {
+          const r = items[i].analysis.range;
+          const x = bar.x + bar.width / 2 + 4, top = y.getPixelForValue(r.max), bot = y.getPixelForValue(r.min);
+          ctx.beginPath();
+          ctx.moveTo(x - 3, top); ctx.lineTo(x, top); ctx.lineTo(x, bot); ctx.lineTo(x - 3, bot);
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+    };
+    // ตัวเลขท้ายแท่ง
+    const endLabels = {
+      id: "endLabels",
+      afterDatasetsDraw(chart) {
+        const { ctx } = chart;
+        ctx.save(); ctx.fillStyle = "#334155"; ctx.font = "600 11px Sarabun"; ctx.textBaseline = "middle";
+        chart.getDatasetMeta(0).data.forEach((bar, i) => {
+          const v = chart.data.datasets[0].data[i];
+          if (v) ctx.fillText(v, bar.x + 5, bar.y);
+        });
         ctx.restore();
       }
     };
@@ -618,12 +1132,12 @@
       charts.ph = new Chart($("barPhChart"), {
         type: "bar",
         data: {
-          labels: data.map(d => d.name.length > 10 ? d.name.slice(0, 10) + "…" : d.name),
-          datasets: [{ data: data.map(d => parseFloat(d.ph)), backgroundColor: colors, borderRadius: 4, maxBarThickness: 36 }]
+          labels: data.map(d => d.name.length > 12 ? d.name.slice(0, 12) + "…" : d.name),
+          datasets: [{ data: data.map(d => parseFloat(d.ph)), backgroundColor: colors, borderRadius: 4, maxBarThickness: 32 }]
         },
-        plugins: [optimalBand],
+        plugins: [rangeBrackets],
         options: {
-          responsive: true, maintainAspectRatio: false,
+          responsive: true, maintainAspectRatio: false, animation: false,
           onClick: (e, el) => { if (el[0]) openModal(data[el[0].index].id); },
           onHover: (e, el) => e.native.target.style.cursor = el.length ? "pointer" : "default",
           plugins: {
@@ -633,18 +1147,20 @@
                 title: c => data[c[0].dataIndex].name,
                 label: c => {
                   const d = data[c.dataIndex], a = d.analysis;
-                  const t = { good:"เหมาะสม", acid:"เป็นกรด", alk:"เป็นด่าง" }[a.phState];
-                  return [`pH ${c.raw} · ${t}`, `${d.crop} ต้องการ ${a.range.min}–${a.range.max}`];
+                  const t = { good:"เหมาะสม", acid:"เป็นกรดเกินไป", alk:"เป็นด่างเกินไป" }[a.phState];
+                  return [`pH ${c.raw} (${a.phClass}) · ${t}`, `${d.cropLabel} ต้องการ ${a.range.min.toFixed(1)}–${a.range.max.toFixed(1)}`];
                 }
               }
             }
           },
           scales: {
-            y: { min: 3, max: 9, ticks: { stepSize: 1 }, grid: { color: "#f1f5f9" } },
+            y: { min: 3, max: 9, ticks: { stepSize: 1 }, grid: { color: "#f1f5f9" }, title: { display: true, text: "pH" } },
             x: { grid: { display: false }, ticks: { maxRotation: 45, autoSkip: true } }
           }
         }
       });
+      charts.ph.$items = data;
+      charts.ph.update("none");
     }
 
     function renderCropChart(sorted) {
@@ -660,7 +1176,7 @@
         type: "doughnut",
         data: { labels: entries.map(e => e[0]), datasets: [{ data: entries.map(e => e[1]), backgroundColor: colors, borderWidth: 2, borderColor: "#fff" }] },
         options: {
-          responsive: true, maintainAspectRatio: false, cutout: "70%",
+          responsive: true, maintainAspectRatio: false, cutout: "70%", animation: false,
           plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.label}: ${c.raw} แปลง (${Math.round(c.raw / total * 100)}%)` } } }
         }
       });
@@ -673,21 +1189,44 @@
         </div>`).join("");
     }
 
+    function renderIssueChart() {
+      const stats = issueStats(rawData).filter(s => s.n > 0).sort((a, b) => b.n - a.n);
+      charts.issue?.destroy();
+      if (!stats.length) stats.push({ label:"ไม่พบปัญหา", n:0, type:"lack" });
+      charts.issue = new Chart($("issueChart"), {
+        type: "bar",
+        data: {
+          labels: stats.map(s => s.label),
+          datasets: [{ data: stats.map(s => s.n), backgroundColor: stats.map(s => s.type === "excess" ? C.alk : C.warn), borderRadius: 4, maxBarThickness: 22 }]
+        },
+        plugins: [endLabels],
+        options: {
+          indexAxis: "y", responsive: true, maintainAspectRatio: false, animation: false,
+          layout: { padding: { right: 24 } },
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.raw} แปลง (${Math.round(c.raw / rawData.length * 100)}%)` } } },
+          scales: {
+            x: { beginAtZero: true, grid: { color: "#f1f5f9" }, ticks: { precision: 0 }, title: { display: true, text: "จำนวนแปลง" } },
+            y: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
     function renderNpkChart() {
       const nutrients = [["n", "ไนโตรเจน (N)"], ["p", "ฟอสฟอรัส (P)"], ["k", "โพแทสเซียม (K)"]];
-      const datasets = NPK_LEVELS.map(lv => ({
-        label: lv.label,
-        backgroundColor: lv.color,
+      const datasets = [1, 2, 3, 4, 5].map(lv => ({
+        label: LV_LABEL[lv],
+        backgroundColor: NPK_COLORS[lv],
         borderColor: "#fff", borderWidth: { left: 1, right: 1 }, borderSkipped: false,
         borderRadius: 4,
-        data: nutrients.map(([key]) => rawData.filter(d => nutrientLevel(d[key]) === lv.key).length)
+        data: nutrients.map(([key]) => rawData.filter(d => d.analysis.lv[key] === lv).length)
       }));
       charts.npk?.destroy();
       charts.npk = new Chart($("npkChart"), {
         type: "bar",
         data: { labels: nutrients.map(n => n[1]), datasets },
         options: {
-          indexAxis: "y", responsive: true, maintainAspectRatio: false,
+          indexAxis: "y", responsive: true, maintainAspectRatio: false, animation: false,
           plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.raw} แปลง` } } },
           scales: {
             x: { stacked: true, grid: { color: "#f1f5f9" }, ticks: { precision: 0 }, title: { display: true, text: "จำนวนแปลง" } },
@@ -695,34 +1234,106 @@
           }
         }
       });
-      $("npkLegend").innerHTML = NPK_LEVELS.map(lv =>
-        `<span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm inline-block" style="background:${lv.color}"></i>${lv.label}</span>`).join("");
+      $("npkLegend").innerHTML = [1, 2, 3, 4, 5].map(lv =>
+        `<span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm inline-block border border-slate-200" style="background:${NPK_COLORS[lv]}"></i>${LV_LABEL[lv]}</span>`).join("");
     }
 
+    // =====================================================================
+    // แผนที่ (จำมุมมองเดิมไว้ ไม่เด้งกลับทุกครั้งที่รีเฟรช)
+    // =====================================================================
+    const LEVEL_RANK = { good:0, warn:1, bad:2 };
     function renderMap() {
       const pts = rawData.filter(d => d.latlng);
+      const noGps = rawData.length - pts.length;
       $("map-count").textContent = `${pts.length} จุด`;
+      $("map-nogps").textContent = noGps ? `· ไม่มีพิกัด ${noGps} แปลง` : "";
       const empty = $("map-empty");
       if (!pts.length || typeof L === "undefined") { empty.classList.remove("hidden"); empty.classList.add("flex"); return; }
       empty.classList.add("hidden"); empty.classList.remove("flex");
 
       if (!map) {
-        map = L.map("map", { scrollWheelZoom: false }).setView(pts[0].latlng, 11);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap", maxZoom: 19 }).addTo(map);
+        map = L.map("map", { scrollWheelZoom: false }).setView(pts[0].latlng, 9);
+        const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap", maxZoom: 19 });
+        const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { attribution: "Tiles &copy; Esri", maxZoom: 19 });
+        osm.addTo(map);
+        L.control.layers({ "แผนที่": osm, "ภาพดาวเทียม": sat }, null, { position: "topright" }).addTo(map);
         markerLayer = L.layerGroup().addTo(map);
       }
       markerLayer.clearLayers();
-      pts.forEach(d => {
-        const color = d.analysis.level === "good" ? C.good : C.acid;
-        const m = L.circleMarker(d.latlng, { radius: 8, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 });
-        m.bindPopup(`<b>${esc(d.name)}</b><br>${esc(d.crop)} · pH ${esc(d.ph)}<br>
-          <span style="color:${d.analysis.level === "good" ? "#047857" : "#b45309"}">${esc(d.analysis.status)}</span><br>
-          <a href="#" onclick="openModal(${d.id});return false;">ดูรายละเอียด →</a>`);
+
+      // รวมแปลงที่ใช้พิกัดเดียวกัน ให้คลิกแล้วเห็นครบทุกแปลง
+      const groups = new Map();
+      pts.forEach(d => { const k = d.latlng.map(v => v.toFixed(5)).join(","); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d); });
+      groups.forEach(list => {
+        const worst = list.reduce((w, d) => LEVEL_RANK[d.analysis.level] > LEVEL_RANK[w] ? d.analysis.level : w, "good");
+        const m = L.circleMarker(list[0].latlng, { radius: list.length > 1 ? 10 : 8, color: "#fff", weight: 2, fillColor: C[worst], fillOpacity: 1 });
+        m.bindPopup(list.map(d => `
+          <div style="margin-bottom:6px"><b>${esc(d.name)}</b><br>${esc(d.cropLabel)} · pH ${esc(d.ph)} · คะแนน ${d.analysis.score}<br>
+          <span style="color:${C[d.analysis.level]};font-weight:600">${esc(d.analysis.status)}</span>
+          · <a href="#" onclick="openModal(${d.id});return false;">ดูรายละเอียด →</a></div>`).join(""));
+        if (list.length > 1) m.bindTooltip(`${list.length} แปลง`, { permanent: false });
         markerLayer.addLayer(m);
       });
-      const bounds = L.latLngBounds(pts.map(d => d.latlng));
-      map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+      if (!mapFitted) { fitMap(); mapFitted = true; }
       setTimeout(() => map.invalidateSize(), 100);
+    }
+    function fitMap() {
+      const pts = rawData.filter(d => d.latlng);
+      if (!map || !pts.length) return;
+      map.fitBounds(L.latLngBounds(pts.map(d => d.latlng)), { padding: [30, 30], maxZoom: 14 });
+    }
+
+    // =====================================================================
+    // ลำดับความสำคัญ + สรุปรายพื้นที่
+    // =====================================================================
+    function renderPriority() {
+      const list = rawData.filter(d => d.analysis.level !== "good").sort((a, b) => a.analysis.score - b.analysis.score).slice(0, 8);
+      if (!list.length) { $("priorityList").innerHTML = `<p class="text-xs text-slate-400 text-center py-6"><i class="fa-solid fa-circle-check text-emerald-600 text-xl block mb-1"></i>ทุกแปลงอยู่ในเกณฑ์เหมาะสม</p>`; return; }
+      $("priorityList").innerHTML = list.map(d => `
+        <button onclick="openModal(${d.id})" class="w-full text-left p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center gap-3">
+          ${scoreBadge(d.analysis)}
+          <div class="min-w-0 flex-1">
+            <div class="font-bold text-xs text-slate-800 truncate">${esc(d.name)}</div>
+            <div class="text-[11px] text-slate-500 truncate">${esc(d.cropLabel)} · ${esc(d.areaGroup)}</div>
+            <div class="text-[11px] text-slate-600 truncate">${esc(d.analysis.issues[0] || "")}</div>
+          </div>
+        </button>`).join("");
+    }
+
+    function renderAreaTable() {
+      const groups = new Map();
+      rawData.forEach(d => { if (!groups.has(d.areaGroup)) groups.set(d.areaGroup, []); groups.get(d.areaGroup).push(d); });
+      const rows = [...groups.entries()].sort((a, b) => b[1].length - a[1].length).map(([area, list]) => {
+        const phs = list.map(d => parseFloat(d.ph)).filter(v => !isNaN(v));
+        const avgPh = phs.length ? (phs.reduce((a, b) => a + b, 0) / phs.length) : NaN;
+        const avgScore = Math.round(list.reduce((s, d) => s + d.analysis.score, 0) / list.length);
+        const stats = issueStats(list).filter(s => s.n > 0).sort((a, b) => b.n - a.n);
+        const top = stats.slice(0, 2);
+        const recs = [];
+        stats.slice(0, 3).forEach(s => {
+          if (s.key === "acid") recs.push("รวมกลุ่มจัดซื้อโดโลไมต์ / สาธิตการใส่ปูนที่ถูกวิธี");
+          if (s.key === "alk") recs.push("รณรงค์งดใส่ปูน-ขี้เถ้า ตรวจคุณภาพน้ำ ใช้ 21-0-0");
+          if (s.key === "n-") recs.push("อบรมทำปุ๋ยหมัก/น้ำหมักปลา ปลูกพืชปุ๋ยสด");
+          if (s.key === "p-" || s.key === "k-") recs.push("ผลิตปุ๋ยอินทรีย์เสริม P-K (กระดูกป่น ขี้เถ้า เศษพืช)");
+          if (s.key === "p+" || s.key === "k+") recs.push("ลดการใช้ปุ๋ยสูตรเสมอ ใช้ปุ๋ยตามค่าวิเคราะห์ดิน (ลดต้นทุน)");
+          if (s.key === "n+") recs.push("ลดยูเรีย เน้นความปลอดภัยผักจากไนเตรต");
+        });
+        if (!recs.length) recs.push("ดินอยู่ในเกณฑ์ดี — พัฒนาเป็นจุดเรียนรู้การดูแลดิน");
+        return `
+          <tr class="hover:bg-slate-50 cursor-pointer" onclick="filterArea('${esc(area).replace(/'/g, "&#39;")}')">
+            <td class="py-3 px-3 font-bold text-slate-800">${esc(area)}</td>
+            <td class="py-3 px-2 text-center">${list.length}</td>
+            <td class="py-3 px-2 text-center">${isNaN(avgPh) ? "-" : `<b>${avgPh.toFixed(1)}</b> <span class="text-slate-400">(${Math.min(...phs)}–${Math.max(...phs)})</span>`}</td>
+            <td class="py-3 px-2 text-center">${scoreBadge({ score: avgScore, level: avgScore >= 80 ? "good" : avgScore >= 60 ? "warn" : "bad" })}</td>
+            <td class="py-3 px-3">${top.length ? top.map(s => `<div>${esc(s.label)} <b>${s.n}</b>/${list.length}</div>`).join("") : `<span class="text-emerald-700">ไม่พบปัญหาเด่น</span>`}</td>
+            <td class="py-3 px-3 text-slate-700">${[...new Set(recs)].map(r => `<div>• ${esc(r)}</div>`).join("")}</td>
+          </tr>`;
+      });
+      $("areaTableBody").innerHTML = rows.join("");
+    }
+    function filterArea(area) {
+      $("areaFilter").value = area; renderTable();
+      document.getElementById("surveyTableBody").closest("section").scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
     // =====================================================================
@@ -731,8 +1342,8 @@
     function nutrientBadge(v) {
       if (!v || v === "-") return `<span class="text-slate-300">-</span>`;
       const cls = {
-        vhigh: "bg-teal-900 text-white", high: "bg-teal-100 text-teal-900",
-        mid: "bg-slate-100 text-slate-700", low: "bg-amber-100 text-amber-900"
+        5: "bg-teal-900 text-white", 4: "bg-teal-100 text-teal-900",
+        3: "bg-slate-100 text-slate-700", 2: "bg-amber-100 text-amber-900", 1: "bg-amber-300 text-amber-950"
       }[nutrientLevel(v)] || "bg-slate-100 text-slate-600";
       return `<span class="px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap ${cls}">${esc(v)}</span>`;
     }
@@ -742,24 +1353,29 @@
       return `<span class="px-2 py-0.5 rounded border font-bold text-xs ${cls}">${esc(d.ph)}</span>`;
     }
     function statusBadge(a) {
-      return a.level === "good"
-        ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border bg-emerald-50 text-emerald-800 border-emerald-300"><i class="fa-solid fa-circle-check"></i>${esc(a.status)}</span>`
-        : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border bg-amber-50 text-amber-800 border-amber-300"><i class="fa-solid fa-triangle-exclamation"></i>${esc(a.status)}</span>`;
+      const s = STATUS[a.level];
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${s.cls}"><i class="fa-solid ${s.icon}"></i>${esc(a.status)}</span>`;
+    }
+    function scoreBadge(a) {
+      const s = STATUS[a.level];
+      return `<span class="inline-flex items-center justify-center w-9 h-9 shrink-0 rounded-full border-2 font-extrabold text-xs ${s.cls}" title="คะแนนสุขภาพดิน ${a.score}/100">${a.score}</span>`;
     }
 
     function getFiltered() {
       const q = $("searchInput").value.trim().toLowerCase();
-      const crop = $("cropFilter").value;
+      const crop = $("cropFilter").value, area = $("areaFilter").value;
       const sort = $("sortSelect").value;
       const list = rawData.filter(d =>
         (!crop || d.crop === crop) &&
+        (!area || d.areaGroup === area) &&
         (!statusFilter || d.analysis.level === statusFilter) &&
-        (!q || [d.name, d.crop, d.area, d.timestamp, d.analysis.summary].some(s => s.toLowerCase().includes(q)))
+        (!q || [d.name, d.cropLabel, d.area, d.timestamp, d.analysis.summary, d.analysis.status, ...d.analysis.issues].some(s => String(s).toLowerCase().includes(q)))
       );
       const ph = d => { const v = parseFloat(d.ph); return isNaN(v) ? 99 : v; };
       const sorters = {
         new: (a, b) => (b.time - a.time) || (b.id - a.id),
         old: (a, b) => (a.time - b.time) || (a.id - b.id),
+        scoreAsc: (a, b) => a.analysis.score - b.analysis.score,
         phAsc: (a, b) => ph(a) - ph(b),
         phDesc: (a, b) => ph(b) - ph(a),
         name: (a, b) => a.name.localeCompare(b.name, "th"),
@@ -772,52 +1388,56 @@
       const tbody = $("surveyTableBody"), cards = $("mobileCards");
       if (!list.length) {
         const msg = `<div class="text-center py-10 text-slate-400"><i class="fa-solid fa-filter-circle-xmark text-2xl mb-2"></i><p>ไม่พบข้อมูลที่ตรงกับเงื่อนไข</p></div>`;
-        tbody.innerHTML = `<tr><td colspan="10">${msg}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="11">${msg}</td></tr>`;
         cards.innerHTML = msg;
         $("record-count").textContent = `แสดง 0 จาก ${rawData.length} แปลง`;
         return;
       }
+      const newTag = d => sessionNew.has(d.key) ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold align-middle">ใหม่</span>` : "";
 
       tbody.innerHTML = list.map((d, i) => {
         const hasImg = d.imageUrl.length > 5;
         return `
-        <tr class="hover:bg-emerald-50/40 cursor-pointer transition" onclick="openModal(${d.id})">
+        <tr class="hover:bg-emerald-50/40 cursor-pointer transition ${sessionNew.has(d.key) ? "row-new" : ""}" onclick="openModal(${d.id})">
           <td class="py-3 px-3 font-semibold text-slate-400">${i + 1}</td>
-          <td class="py-3 px-3 text-slate-500 whitespace-nowrap">${esc(d.timestamp)}</td>
+          <td class="py-3 px-3 text-slate-500 whitespace-nowrap" title="${esc(d.timestamp)}">${esc(fmtDate(d.time, d.timestamp))}</td>
           <td class="py-3 px-3">
-            <div class="font-bold text-slate-800">${esc(d.name)}</div>
-            <div class="text-[11px] text-slate-500 max-w-[160px] truncate" title="${esc(d.area)}">${esc(d.area)}</div>
+            <div class="font-bold text-slate-800">${esc(d.name)}${newTag(d)}</div>
+            <div class="text-[11px] text-slate-500 max-w-[180px] truncate" title="${esc(d.area)}"><i class="fa-solid fa-location-dot ${d.latlng ? "text-rose-500" : "text-slate-300"}"></i> ${esc(d.areaGroup)}</div>
           </td>
           <td class="py-3 px-3">
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-lime-50 text-lime-900 border border-lime-200 whitespace-nowrap">
               <i class="fa-solid fa-leaf text-lime-600 text-[10px]"></i>${esc(d.crop)}
             </span>
+            ${d.cropDetail ? `<div class="text-[10px] text-slate-500 mt-0.5 pl-1">${esc(d.cropDetail)}</div>` : ""}
           </td>
-          <td class="py-3 px-2 text-center">${phBadge(d)}</td>
+          <td class="py-3 px-2 text-center">${phBadge(d)}<div class="text-[10px] text-slate-400 mt-0.5">${esc(d.analysis.phClass || "")}</div></td>
           <td class="py-3 px-2 text-center">${nutrientBadge(d.n)}</td>
           <td class="py-3 px-2 text-center">${nutrientBadge(d.p)}</td>
           <td class="py-3 px-2 text-center">${nutrientBadge(d.k)}</td>
+          <td class="py-3 px-2 text-center">${scoreBadge(d.analysis)}</td>
           <td class="py-3 px-4">
             <div class="mb-1">${statusBadge(d.analysis)}</div>
             <p class="text-[11px] text-slate-600 leading-snug line-clamp-2">${esc(d.analysis.summary)}</p>
           </td>
           <td class="py-3 px-3 text-center">
-            <i class="fa-solid ${hasImg ? "fa-image text-emerald-600" : "fa-image text-slate-300"} text-base" title="${hasImg ? "มีรูปผลวิเคราะห์" : "ไม่มีรูป"}"></i>
+            <i class="fa-solid fa-image ${hasImg ? "text-emerald-600" : "text-slate-300"} text-base" title="${hasImg ? "มีรูปผลวิเคราะห์" : "ไม่มีรูป"}"></i>
           </td>
         </tr>`;
       }).join("");
 
       cards.innerHTML = list.map(d => `
-        <button class="w-full text-left p-4 hover:bg-slate-50 active:bg-slate-100" onclick="openModal(${d.id})">
+        <button class="w-full text-left p-4 hover:bg-slate-50 active:bg-slate-100 ${sessionNew.has(d.key) ? "row-new" : ""}" onclick="openModal(${d.id})">
           <div class="flex justify-between items-start gap-2">
             <div class="min-w-0">
-              <div class="font-bold text-slate-800 truncate">${esc(d.name)}</div>
-              <div class="text-[11px] text-slate-500 truncate">${esc(d.area)} · ${esc(d.timestamp)}</div>
+              <div class="font-bold text-slate-800 truncate">${esc(d.name)}${newTag(d)}</div>
+              <div class="text-[11px] text-slate-500 truncate">${esc(d.areaGroup)} · ${esc(fmtDate(d.time, d.timestamp))}</div>
             </div>
-            ${statusBadge(d.analysis)}
+            ${scoreBadge(d.analysis)}
           </div>
+          <div class="mt-1">${statusBadge(d.analysis)}</div>
           <div class="flex flex-wrap items-center gap-1.5 mt-2 text-xs">
-            <span class="px-2 py-0.5 rounded-full bg-lime-50 text-lime-900 border border-lime-200 font-semibold"><i class="fa-solid fa-leaf text-lime-600 text-[10px]"></i> ${esc(d.crop)}</span>
+            <span class="px-2 py-0.5 rounded-full bg-lime-50 text-lime-900 border border-lime-200 font-semibold"><i class="fa-solid fa-leaf text-lime-600 text-[10px]"></i> ${esc(d.cropLabel)}</span>
             <span class="text-slate-500">pH</span>${phBadge(d)}
             <span class="text-slate-500">N</span>${nutrientBadge(d.n)}
             <span class="text-slate-500">P</span>${nutrientBadge(d.p)}
@@ -830,43 +1450,89 @@
     }
 
     // =====================================================================
-    // Modal
+    // Modal (รายละเอียดรายแปลง + รูปที่อัปโหลด + พิกัด)
     // =====================================================================
-    function openModal(id) {
+    function scoreRing(a) {
+      const col = C[a.level], r = 34, circ = 2 * Math.PI * r, off = circ * (1 - a.score / 100);
+      return `<svg width="92" height="92" viewBox="0 0 92 92" role="img" aria-label="คะแนนสุขภาพดิน ${a.score} จาก 100">
+        <circle cx="46" cy="46" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="8"/>
+        <circle cx="46" cy="46" r="${r}" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round"
+          stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 46 46)"/>
+        <text x="46" y="45" text-anchor="middle" font-size="22" font-weight="800" fill="#0f172a" font-family="Sarabun">${a.score}</text>
+        <text x="46" y="61" text-anchor="middle" font-size="9" fill="#64748b" font-family="Sarabun">คะแนนสุขภาพดิน</text>
+      </svg>`;
+    }
+
+    function openModal(id, keepImage = false) {
       const d = rawData.find(x => x.id === id);
       if (!d) return;
+      currentModalId = id;
       const a = d.analysis;
 
       $("modalName").textContent = d.name;
-      $("modalCropTag").innerHTML = `<i class="fa-solid fa-leaf mr-1"></i>${esc(d.crop)}`;
+      $("modalCropTag").innerHTML = `<i class="fa-solid fa-leaf mr-1"></i>${esc(d.cropLabel)}`;
       $("modalArea").textContent = `${d.area}${d.gps !== "-" ? " · พิกัด " + d.gps : ""}`;
-      $("modalTimestamp").textContent = `ส่งเมื่อ: ${d.timestamp}`;
+      $("modalTimestamp").textContent = `ส่งเมื่อ: ${fmtDate(d.time, d.timestamp)}`;
       $("modalValPh").innerHTML = phBadge(d);
+      $("modalPhClass").textContent = a.phClass || "";
       $("modalValN").innerHTML = nutrientBadge(d.n);
       $("modalValP").innerHTML = nutrientBadge(d.p);
       $("modalValK").innerHTML = nutrientBadge(d.k);
+      ["n","p","k"].forEach(k => $("modalNeed" + k.toUpperCase()).textContent = `พืชต้องการ ≥ ${LV_LABEL[a.need[k]]}`);
+      $("modalScoreRing").innerHTML = scoreRing(a);
+      $("modalAdviceStatus").innerHTML = statusBadge(a);
+      $("modalPhRange").textContent = `${a.rule.label} ต้องการ pH ${a.range.min.toFixed(1)}–${a.range.max.toFixed(1)}`;
 
-      const st = $("modalAdviceStatus");
-      st.outerHTML = `<span id="modalAdviceStatus">${statusBadge(a)}</span>`;
-      $("modalPhRange").textContent = `(${d.crop} ต้องการ pH ${a.range.min}–${a.range.max})`;
+      const mapBtn = $("modalMapBtn");
+      if (d.latlng) { mapBtn.classList.remove("hidden"); mapBtn.href = `https://www.google.com/maps/dir/?api=1&destination=${d.latlng.join(",")}`; }
+      else mapBtn.classList.add("hidden");
 
       const li = arr => arr.map(s => `<li class="flex gap-1.5"><span class="text-slate-400">•</span><span>${esc(s)}</span></li>`).join("");
-      $("modalAdviceBody").innerHTML = `
-        <div class="rounded-xl p-3 ${a.issues.length ? "bg-amber-50 border border-amber-200" : "bg-emerald-50 border border-emerald-200"}">
-          <p class="font-bold mb-1 ${a.issues.length ? "text-amber-900" : "text-emerald-900"}"><i class="fa-solid fa-stethoscope mr-1"></i>สภาพปัญหา</p>
-          <ul class="space-y-1 text-slate-700">${a.issues.length ? li(a.issues) : `<li>ไม่พบปัญหา ค่าดินเหมาะสมต่อ${esc(d.crop)}</li>`}</ul>
-        </div>
-        <div class="rounded-xl p-3 bg-sky-50 border border-sky-200">
-          <p class="font-bold mb-1 text-sky-900"><i class="fa-solid fa-hand-holding-droplet mr-1"></i>แนวทางแก้ไข / ดูแล</p>
-          <ul class="space-y-1 text-slate-700">${li(a.solutions)}</ul>
+      const box = (title, icon, cls, titleCls, inner) => `
+        <div class="rounded-xl p-3 border ${cls}">
+          <p class="font-bold mb-1.5 ${titleCls}"><i class="fa-solid ${icon} mr-1"></i>${title}</p>${inner}
         </div>`;
 
-      const img = $("modalImg"), fb = $("modalFallback"), ld = $("modalLoading"), ext = $("modalExternalBtn");
-      img.classList.add("hidden"); fb.classList.add("hidden");
+      let html = `<div class="grid sm:grid-cols-2 gap-3">`;
+      html += box("สภาพปัญหา", "fa-stethoscope",
+        a.issues.length ? "bg-amber-50 border-amber-200" : "bg-emerald-50 border-emerald-200",
+        a.issues.length ? "text-amber-900" : "text-emerald-900",
+        `<ul class="space-y-1 text-slate-700">${a.issues.length ? li(a.issues) : `<li>ไม่พบปัญหา ค่าดินเหมาะสมต่อ${esc(d.crop)}</li>`}</ul>`);
+      html += box(`ปุ๋ยเคมีที่แนะนำ: ${esc(a.formula.text)}`, "fa-sack-dollar", "bg-teal-50 border-teal-200", "text-teal-900",
+        `<p class="text-slate-700">${esc(a.formula.note)}</p>
+         <p class="text-[10px] text-slate-500 mt-1">อัตราใช้จริงขึ้นกับชนิดพืช อายุ และขนาดแปลง — ดูคำแนะนำปุ๋ยตามค่าวิเคราะห์ดินของกรมพัฒนาที่ดิน/กรมวิชาการเกษตร</p>`);
+      html += `</div>`;
+
+      if (a.phActs.length) html += box("แนวทางแก้ไข: ปรับสภาพดิน (pH / อินทรียวัตถุ)", "fa-mountain-sun", "bg-sky-50 border-sky-200", "text-sky-900", `<ul class="space-y-1 text-slate-700">${li(a.phActs)}</ul>`);
+      if (a.nutActs.length) html += box("แนวทางแก้ไข: ธาตุอาหารและการดูแลพืช", "fa-seedling", "bg-lime-50 border-lime-200", "text-lime-900", `<ul class="space-y-1 text-slate-700">${li(a.nutActs)}</ul>`);
+
+      if (a.lime && a.lime.loam >= 50) {
+        html += box(`ปริมาณโดโลไมต์โดยประมาณ (ยก pH ${d.ph} → ${a.lime.target})`, "fa-calculator", "bg-white border-slate-200", "text-slate-800", `
+          <div class="overflow-x-auto"><table class="ref-table w-full text-center">
+            <tr class="text-slate-500 text-[11px]">${LIME_TEXTURES.map(t => `<th>${t}</th>`).join("")}</tr>
+            <tr class="font-bold text-slate-800">${a.lime.dolo.map(v => `<td>${fmtInt(v)} กก./ไร่</td>`).join("")}</tr>
+            <tr class="text-slate-500 text-[11px]">${a.lime.dolo.map(v => `<td>≈ ${fmtInt(v / 1.6)} ก./ตร.ม.</td>`).join("")}</tr>
+          </table></div>
+          <p class="text-[10px] text-slate-500 mt-1">ประมาณจากตารางหินปูนบด × 0.92 (ปูนมาร์ล ใช้ × 1.25 ของหินปูนบด) — ค่าเบื้องต้น ควรตรวจค่าความต้องการปูนที่สถานีพัฒนาที่ดิน</p>`);
+      }
+
+      if (a.cautions.length) html += box("ข้อควรระวัง", "fa-hand", "bg-rose-50 border-rose-200", "text-rose-900", `<ul class="space-y-1 text-slate-700">${li(a.cautions)}</ul>`);
+
+      html += `<div class="grid sm:grid-cols-2 gap-3">`;
+      html += box("อาการที่ควรสังเกตในแปลง", "fa-magnifying-glass", "bg-slate-50 border-slate-200", "text-slate-800",
+        `<ul class="space-y-1 text-slate-700">${a.symptoms.length ? li(a.symptoms) : "<li>ไม่มีอาการผิดปกติที่คาดว่าจะพบจากค่าดิน</li>"}</ul>`);
+      html += box("การติดตามผล", "fa-calendar-check", "bg-slate-50 border-slate-200", "text-slate-800", `<ul class="space-y-1 text-slate-700">${li(a.follow)}</ul>`);
+      html += `</div>`;
+      $("modalAdviceBody").innerHTML = html;
+
       const modal = $("imageModal");
       modal.classList.remove("hidden"); modal.classList.add("flex");
       document.body.style.overflow = "hidden";
+      if (keepImage) return;
 
+      // ---- รูปที่อัปโหลดจากแบบสำรวจ (Google Drive) ----
+      const img = $("modalImg"), fb = $("modalFallback"), ld = $("modalLoading"), ext = $("modalExternalBtn");
+      img.classList.add("hidden"); fb.classList.add("hidden");
       if (d.imageUrl.length > 5) {
         const fid = driveId(d.imageUrl);
         ld.classList.remove("hidden");
@@ -889,7 +1555,42 @@
       modal.classList.add("hidden"); modal.classList.remove("flex");
       $("modalImg").src = "";
       document.body.style.overflow = "";
+      currentModalId = null;
     }
+
+    function adviceText(d) {
+      const a = d.analysis;
+      const lines = [
+        `🌱 ผลวิเคราะห์ดิน: ${d.name}`,
+        `📍 ${d.area}${d.latlng ? `\n🗺️ https://www.google.com/maps?q=${d.latlng.join(",")}` : ""}`,
+        `พืช: ${d.cropLabel} (ต้องการ pH ${a.range.min.toFixed(1)}–${a.range.max.toFixed(1)})`,
+        `ค่าดิน: pH ${d.ph}${a.phClass ? ` (${a.phClass})` : ""} | N ${d.n} | P ${d.p} | K ${d.k}`,
+        `สถานะ: ${a.status} · คะแนนสุขภาพดิน ${a.score}/100`,
+        "",
+        "⚠️ สภาพปัญหา", ...(a.issues.length ? a.issues.map(s => `- ${s}`) : ["- ไม่พบปัญหา"]),
+        "",
+        "✅ แนวทางแก้ไข", ...[...a.phActs, ...a.nutActs].map(s => `- ${s}`),
+        `- ปุ๋ยเคมีที่แนะนำ: ${a.formula.text} (${a.formula.note})`,
+      ];
+      if (a.cautions.length) lines.push("", "⛔ ข้อควรระวัง", ...a.cautions.map(s => `- ${s}`));
+      lines.push("", "📅 ติดตามผล", ...a.follow.map(s => `- ${s}`), "", "— ศูนย์ศึกษาและพัฒนาชุมชนลำปาง");
+      return lines.join("\n");
+    }
+    async function copyAdvice() {
+      const d = rawData.find(x => x.id === currentModalId); if (!d) return;
+      const text = adviceText(d);
+      try { await navigator.clipboard.writeText(text); toast("คัดลอกคำแนะนำแล้ว วางใน LINE ได้เลย", "ok"); }
+      catch (e) {
+        const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); toast("คัดลอกคำแนะนำแล้ว", "ok"); } catch (e2) { toast("คัดลอกไม่สำเร็จ", "error"); }
+        ta.remove();
+      }
+    }
+    function printModal() {
+      document.body.classList.add("print-modal");
+      window.print();
+    }
+    window.addEventListener("afterprint", () => document.body.classList.remove("print-modal"));
 
     // =====================================================================
     // Export CSV
@@ -897,39 +1598,72 @@
     function exportCSV() {
       const list = getFiltered();
       if (!list.length) return toast("ไม่มีข้อมูลให้ดาวน์โหลด");
-      const rows = [["วัน-เวลา","เกษตรกร/แปลง","พื้นที่","พิกัด","พืช","pH","ช่วง pH ที่พืชต้องการ","N","P","K","ผลวิเคราะห์","สภาพปัญหา","แนวทางแก้ไข"]];
-      list.forEach(d => rows.push([d.timestamp, d.name, d.area, d.gps, d.crop, d.ph, `${d.analysis.range.min}-${d.analysis.range.max}`,
-        d.n, d.p, d.k, d.analysis.status, d.analysis.issues.join("; "), d.analysis.solutions.join("; ")]));
+      const rows = [["วัน-เวลา","เกษตรกร/แปลง","ที่อยู่","พื้นที่ (ตำบล)","พิกัด","พืช","รายละเอียดพืช","pH","ระดับความเป็นกรด-ด่าง","ช่วง pH ที่พืชต้องการ","N","P","K",
+        "คะแนนสุขภาพดิน","ผลวิเคราะห์","สภาพปัญหา","ปรับสภาพดิน","ธาตุอาหาร/การดูแล","ปุ๋ยเคมีที่แนะนำ","โดโลไมต์ ดินร่วน (กก./ไร่)","ข้อควรระวัง","ลิงก์รูป"]];
+      list.forEach(d => { const a = d.analysis; rows.push([
+        d.timestamp, d.name, d.area, d.areaGroup, d.gps, d.crop, d.cropDetail, d.ph, a.phClass || "", `${a.range.min.toFixed(1)}-${a.range.max.toFixed(1)}`,
+        d.n, d.p, d.k, a.score, a.status, a.issues.join("; "), a.phActs.join("; "), a.nutActs.join("; "),
+        `${a.formula.text} — ${a.formula.note}`, a.lime && a.lime.loam >= 50 ? a.lime.loam : "", a.cautions.join("; "), d.imageUrl]); });
       const csv = "﻿" + Papa.unparse(rows);
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-      a.download = `PAR70_ผลวิเคราะห์ดิน_${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      const el = document.createElement("a");
+      el.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      el.download = `PAR70_ผลวิเคราะห์ดิน_${new Date().toISOString().slice(0, 10)}.csv`;
+      el.click();
+      setTimeout(() => URL.revokeObjectURL(el.href), 1000);
     }
 
     function showEmpty(msg = "ยังไม่มีข้อมูลใน Google Sheets") {
       const html = `<div class="text-center py-10 text-slate-400"><i class="fa-solid fa-inbox text-2xl mb-2"></i><p>${esc(msg)}</p></div>`;
-      $("surveyTableBody").innerHTML = `<tr><td colspan="10">${html}</td></tr>`;
+      $("surveyTableBody").innerHTML = `<tr><td colspan="11">${html}</td></tr>`;
       $("mobileCards").innerHTML = html;
     }
 
     function showSkeleton() {
-      const row = `<tr>${'<td class="py-4 px-3"><div class="skeleton h-3 w-full"></div></td>'.repeat(10)}</tr>`;
+      const row = `<tr>${'<td class="py-4 px-3"><div class="skeleton h-3 w-full"></div></td>'.repeat(11)}</tr>`;
       $("surveyTableBody").innerHTML = row.repeat(5);
       $("mobileCards").innerHTML = `<div class="p-4 space-y-2"><div class="skeleton h-4 w-2/3"></div><div class="skeleton h-3 w-full"></div></div>`.repeat(3);
+    }
+
+    // =====================================================================
+    // คู่มืออ้างอิง
+    // =====================================================================
+    function renderReference() {
+      let lo = 0;
+      $("refPhTable").innerHTML = `<tr class="text-slate-500"><th class="text-left">ช่วง pH</th><th class="text-left">ระดับ</th><th class="text-left">ผลต่อพืช / แนวทาง</th></tr>` +
+        PH_CLASSES.map(c => {
+          const range = lo === 0 ? `< ${c.max}` : c.max === 99 ? `> ${lo}` : `${lo}–${c.max}`;
+          const note = c.max <= 5.0 ? "Al/Fe เป็นพิษ P ถูกตรึง — ใส่ปูนตามตาราง" :
+                       c.max <= 5.5 ? "พืชส่วนใหญ่โตไม่ดี — ใส่โดโลไมต์ + ปุ๋ยหมัก" :
+                       c.max <= 6.5 ? "เหมาะกับพืชส่วนใหญ่ (ยกเว้นพืชชอบด่างเล็กน้อย)" :
+                       c.max <= 7.3 ? "เหมาะกับผักและพืชไร่ส่วนใหญ่" :
+                       "ขาดธาตุเหล็ก/สังกะสีง่าย — เพิ่มอินทรียวัตถุ งดปูน";
+          lo = +(c.max + 0.1).toFixed(1);
+          return `<tr><td>${range}</td><td class="font-semibold">${c.label}</td><td class="text-slate-600">${note}</td></tr>`;
+        }).join("");
+      $("refLimeTable").innerHTML = `<tr class="text-slate-500"><th class="text-left">pH เดิม</th>${LIME_TEXTURES.map(t => `<th>${t}</th>`).join("")}</tr>` +
+        LIME_TABLE.slice(0, -1).map(([p, r]) => `<tr><td class="font-semibold">${p.toFixed(1)}</td>${r.map(v => `<td class="text-center">${fmtInt(v)}</td>`).join("")}</tr>`).join("");
+      $("refSymptomTable").innerHTML = `<tr class="text-slate-500"><th class="text-left">ธาตุ</th><th class="text-left">อาการเมื่อขาด</th><th class="text-left">อาการ/ผลเมื่อมากเกิน</th></tr>
+        <tr><td class="font-semibold">N</td><td>ใบแก่เหลืองซีดทั้งใบ ต้นเล็ก โตช้า</td><td>ใบเขียวเข้มอวบ ล้มง่าย ไม่ค่อยติดดอกผล โรค/แมลงมาก ไนเตรตสะสมในผัก</td></tr>
+        <tr><td class="font-semibold">P</td><td>ใบเขียวเข้มอมม่วง/แดง รากน้อย ออกดอกช้า</td><td>พืชดูดสังกะสีและเหล็กได้น้อยลง สิ้นเปลืองค่าปุ๋ย</td></tr>
+        <tr><td class="font-semibold">K</td><td>ขอบใบแก่เหลืองแล้วไหม้ ผลเล็ก ไม่หวาน ต้นอ่อนแอ</td><td>ขัดขวางการดูดแมกนีเซียม/แคลเซียม</td></tr>
+        <tr><td class="font-semibold">Fe, Zn, Mn</td><td>ใบอ่อนเหลืองแต่เส้นใบเขียว (มักพบในดินด่าง)</td><td>—</td></tr>`;
+      $("refCropTable").innerHTML = `<tr class="text-slate-500"><th class="text-left">พืช</th><th>pH</th><th>N</th><th>P</th><th>K</th><th class="text-left">คำที่ใช้จับคู่</th></tr>` +
+        [...CROP_RULES, DEFAULT_RULE].map(r => `<tr><td class="font-semibold">${esc(r.label)}</td><td class="text-center">${r.min.toFixed(1)}–${r.max.toFixed(1)}</td>${["n","p","k"].map(k => `<td class="text-center">${LV_LABEL[r.need[k]]}</td>`).join("")}<td class="text-slate-500">${esc([...r.keys, ...(r.exact || [])].join(", ") || "(ค่าเริ่มต้น)")}</td></tr>`).join("");
     }
 
     // =====================================================================
     // Events
     // =====================================================================
     window.addEventListener("DOMContentLoaded", () => {
-      showSkeleton();
+      renderReference();
+      // แสดงข้อมูลชุดล่าสุดที่เคยโหลดไว้ทันที แล้วค่อยตรวจกับชีต
+      if (loadStoreFromCache()) refreshUI(); else showSkeleton();
       loadSheetData();
 
       let t;
       $("searchInput").addEventListener("input", () => { clearTimeout(t); t = setTimeout(renderTable, 150); });
       $("cropFilter").addEventListener("change", renderTable);
+      $("areaFilter").addEventListener("change", renderTable);
       $("sortSelect").addEventListener("change", renderTable);
       document.querySelectorAll("#statusChips .chip").forEach(btn => btn.addEventListener("click", () => {
         document.querySelectorAll("#statusChips .chip").forEach(b => b.classList.remove("active"));
